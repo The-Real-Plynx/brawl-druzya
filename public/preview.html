@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Витрина бойцов</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@800;900&display=swap" rel="stylesheet">
+<style>html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 40%,#7b5cff,#2a1a6e);font-family:Rubik,sans-serif;color:#fff;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh}#n{position:fixed;top:16px;width:100%;text-align:center;font:900 40px Rubik;-webkit-text-stroke:4px #1b1530;paint-order:stroke fill}</style>
+<script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/", "@shared/": "/shared/" } }</script>
+</head><body><div id="n"></div><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { FIGHTERS } from '@shared/fighters.js';
+import { buildFighter } from './fighterModel.js';
+const q = new URLSearchParams(location.search);
+const def = FIGHTERS[q.get('f')] || Object.values(FIGHTERS).at(-1);
+document.getElementById('n').textContent = def.name;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true });
+r.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8877aa, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 4, 3); scene.add(sun);
+const m = await buildFighter(def); scene.add(m.root);
+const angle = q.has('a') ? +q.get('a') : null;
+function size() { r.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', size); size();
+cam.position.set(0, 1.3, 4.2); cam.lookAt(0, 0.7, 0);
+let last = performance.now();
+r.setAnimationLoop((now) => { const dt = (now - last) / 1000; last = now;
+  m.root.rotation.y = angle ?? now / 1500; m.update(dt, q.has('run')); r.render(scene, cam); });
+</script></body></html>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бравл друзья</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/", "@shared/": "/shared/" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="labels"></div>
+
+<div id="lobby">
+  <header class="topbar">
+    <button id="profile" class="profile" aria-label="Изменить имя">
+      <span id="pavatar" class="avatar">И</span>
+      <span class="pinfo"><span id="pname">Игрок</span><span class="ptr"><i class="ico trophy"></i><span id="trophies">0</span></span></span>
+    </button>
+    <div class="res"><i class="ico coin"></i><span id="coins">0</span></div>
+  </header>
+
+  <nav class="side">
+    <button id="btnFighters" class="tile"><i class="ico people"></i>Бойцы</button>
+    <button class="tile" disabled><i class="ico shop"></i>Магазин<small>скоро</small></button>
+    <button class="tile" disabled><i class="ico club"></i>Друзья<small>скоро</small></button>
+    <button id="devBtn" class="tile dev"><span class="devico">🛠</span>Разраб</button>
+  </nav>
+
+  <button class="invite inv-l" aria-label="Пригласить друга"><span class="plus">+</span><span class="il">Пригласить</span></button>
+  <button class="invite inv-r" aria-label="Пригласить друга"><span class="plus">+</span><span class="il">Пригласить</span></button>
+
+  <div class="finfo">
+    <div class="ftr"><i class="ico trophy"></i><span id="ftrophy">0</span></div>
+    <div id="fname" class="fname">НОВИЧОК</div>
+    <div id="fdesc" class="fdesc"></div>
+    <div id="fgadgets" class="fgadgets"></div>
+  </div>
+
+  <div class="playzone">
+    <button id="modeBtn" class="modebtn"><span class="ml">Режим</span><b id="modeName">Схватка с ботами</b></button>
+    <button id="playBig" class="playbig">ИГРАТЬ</button>
+  </div>
+  <div class="brand"><span>БРАВЛ</span><span class="b">ДРУЗЬЯ</span></div>
+
+  <div id="fightersScreen" class="fscreen" hidden>
+    <div class="fs-head">
+      <button id="fsBack" class="fs-back" aria-label="Назад">‹</button>
+      <h2>Бойцы</h2>
+      <span id="fsCount" class="fs-count"></span>
+      <label id="fsSortBox" class="fs-sort"><select id="fsSort" aria-label="Порядок">
+        <option value="rarity">По редкости</option><option value="trophies">По кубкам</option><option value="name">По имени</option>
+      </select></label>
+      <div class="res"><i class="ico coin"></i><span id="fsCoins">0</span></div>
+    </div>
+    <div id="fsGridView" class="fs-gridview"><div id="fighterGrid" class="fs-grid"></div></div>
+    <div id="fsDetail" class="fs-detail" hidden>
+      <div class="fs-info">
+        <span id="fsRarity" class="fs-rar"></span>
+        <div class="fs-top"><div id="fsName" class="fs-name"></div><div class="ftr"><i class="ico trophy"></i><span id="fsTrophy">0</span></div></div>
+        <p id="fsDesc" class="fs-desc"></p>
+        <div id="fsStats" class="fs-stats"></div>
+        <div class="fs-block"><h3>Атака: <span id="fsAttackName"></span></h3><p id="fsAttack"></p></div>
+        <div id="fsGadBlock" class="fs-block"><h3>Гаджеты</h3><div id="fsGadgets" class="fgadgets"></div></div>
+        <button id="fsPick" class="fs-pick">ВЫБРАТЬ</button>
+      </div>
+    </div>
+  </div>
+  <div id="modePanel" class="sheet" hidden>
+    <div class="sheetbox">
+      <div class="sheethead"><h2>Режим</h2><button class="x" data-close="modePanel" aria-label="Закрыть">✕</button></div>
+      <div id="modeList" class="mlist"></div>
+    </div>
+  </div>
+  <div id="invitePanel" class="sheet" hidden>
+    <div class="sheetbox small">
+      <div class="sheethead"><h2>Позвать друга</h2><button class="x" data-close="invitePanel" aria-label="Закрыть">✕</button></div>
+      <p class="itext">Отправь другу ссылку на игру:</p>
+      <div class="linkrow"><input id="inviteLink" readonly><button id="inviteCopy" class="copybtn">Копировать</button></div>
+      <p id="inviteNote" class="itext small"></p>
+    </div>
+  </div>
+  <div id="namePanel" class="sheet" hidden>
+    <div class="sheetbox small">
+      <div class="sheethead"><h2>Твоё имя</h2><button class="x" data-close="namePanel" aria-label="Закрыть">✕</button></div>
+      <input id="nameInput" maxlength="16" placeholder="Игрок" autocomplete="off">
+      <button id="nameSave" class="savebtn">Сохранить</button>
+      <p class="hint">WASD — ходить · мышь — целиться · ЛКМ или пробел — атака · Q — гаджет</p>
+    </div>
+  </div>
+</div>
+
+<div id="hud" hidden>
+  <button id="exit" class="exit">Выйти</button>
+  <button id="devGameBtn" class="devgame" aria-label="Режим разраба">🛠</button>
+  <button id="setGameBtn" class="setgame" aria-label="Настройки">⚙️</button>
+  <div id="placeHint" class="placehint" hidden>Нажми на арену, куда поставить манекена · Shift — несколько · Esc — отмена</div>
+  <div id="score"></div>
+  <div id="banner" class="banner" hidden><b>Тренировочная пещера</b><span>Пробивайся через залы с роботами. Снайпер стреляет в ответ!</span></div>
+  <div id="feed"></div>
+  <div id="ammo"><div></div><div></div><div></div></div>
+  <div id="gadgets" hidden></div>
+  <div id="dead" hidden><div>ТЕБЯ ВЫБИЛИ</div><div id="respawn"></div></div>
+  <div id="conn" hidden>Нет связи с сервером…</div>
+  <div id="results" hidden><div class="rbox"><h2 id="resultsTitle">МАТЧ ОКОНЧЕН</h2><div id="resultsList"></div><button id="resultsMenu">В меню</button></div></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
