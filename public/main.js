@@ -436,6 +436,7 @@ const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 
 
 // ---------- сеть ----------
 let ws, snaps = [], latest = null, gameMode = 'bots';
+let driftT = 0; // сколько секунд мы заметно расходимся с сервером
 let localGame = null, localTimer = null, matchOver = false, noclip = false; // для режима разраба
 // Матч прямо в браузере: та же логика, что на сервере, плюс боты.
 function localSocket(onmsg, mode) {
@@ -565,7 +566,7 @@ function updateHud(m) {
   $('respawn').textContent = mine.al ? '' : `Возвращение через ${Math.ceil(mine.rt)}…`;
 }
 
-// интерполяция чужих бойцов: показываем их на 100 мс в прошлом
+// интерполяция чужих бойцов: показываем их чуть в прошлом (100 мс, в онлайне 150)
 function sample(id, renderT) {
   for (let i = snaps.length - 1; i > 0; i--) {
     const a = snaps[i - 1], b = snaps[i];
@@ -710,9 +711,11 @@ function frame(now) {
       me.x = THREE.MathUtils.clamp(me.x + (mx / l) * def.speed * dt, 0.5, MAP_W - 0.5);
       me.z = THREE.MathUtils.clamp(me.z + (mz / l) * def.speed * dt, 0.5, MAP_H - 0.5);
     } else if (l) { const r = moveCircle(me.x, me.z, (mx / l) * def.speed * dt, (mz / l) * def.speed * dt, def.radius); me.x = r.x; me.z = r.z; }
-    // мягкая сверка с сервером
-    const ex = mine.st.x - me.x, ez = mine.st.z - me.z;
-    if (Math.hypot(ex, ez) > 1.5) { me.x = mine.st.x; me.z = mine.st.z; }
+    // сверка с сервером: сервер видит нас с опозданием на пинг, поэтому небольшую разницу не трогаем,
+    // а возвращаем назад только если разошлись надолго или сильно (стена, читы, обрыв связи)
+    const err = Math.hypot(mine.st.x - me.x, mine.st.z - me.z);
+    driftT = err > 1.5 ? driftT + dt : 0;
+    if (err > 4 || driftT > 0.6) { me.x = mine.st.x; me.z = mine.st.z; driftT = 0; }
     // прицел
     if (touch.aiming) { me.aim = Math.atan2(touch.ax, touch.az); me.aimDist = touch.amag * aimRange(); }
     else if (usedMouse) {
@@ -730,7 +733,7 @@ function frame(now) {
     }
   }
 
-  const renderT = now - 100;
+  const renderT = now - (gameMode === 'online' ? 150 : 100); // в онлайне запас побольше: интернет приносит кадры неровно
   for (const e of ents.values()) {
     let p;
     if (e.id === myId) p = { x: me.x, z: me.z, a: me.aim };

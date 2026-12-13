@@ -29,7 +29,7 @@ export function createGame() {
     const s = p.fixed || pickSpawn();
     const def = FIGHTERS[p.fighter];
     p.life = (p.life || 0) + 1;
-    p.want = null;
+    p.want = null; p.moveBudget = 0;
     Object.assign(p, { x: s.x, z: s.z, hp: p.maxHp ?? def.hp, alive: true, ammo: def.attack.ammo, reloadT: 0, cdT: 0, lastHurt: -99, lastShot: -99,
       gcd: (def.gadgets || []).map(() => 0), gq: null, charged: null });
     events.push({ e: 'spawn', id: p.id });
@@ -188,8 +188,11 @@ export function createGame() {
       // движение: клиент сообщает позицию, сервер ограничивает скорость и стены
       if (p.want) {
         let dx = p.want.x - p.x, dz = p.want.z - p.z;
-        const max = def.speed * dt * 1.6, d = Math.hypot(dx, dz);
+        // запас хода: копится чуть быстрее скорости бойца, чтобы после рывка сети сервер догонял игрока, а не отставал (иначе у игрока «откат назад»)
+        p.moveBudget = Math.min((p.moveBudget ?? 0) + def.speed * dt * 1.2, def.speed * 0.8);
+        const max = Math.max(p.moveBudget, 0), d = Math.hypot(dx, dz);
         if (d > max) { dx *= max / d; dz *= max / d; }
+        p.moveBudget -= Math.min(d, max);
         if (p.noclip) { // режим разраба: сквозь стены, только не за край карты
           p.x = Math.max(0.5, Math.min(MAP_W - 0.5, p.x + dx)); p.z = Math.max(0.5, Math.min(MAP_H - 0.5, p.z + dz));
         } else {
