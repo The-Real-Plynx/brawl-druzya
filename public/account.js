@@ -2,7 +2,7 @@
 // Прогресс (имя, монеты, кубки, гаджеты, выбранный боец) живёт в localStorage (bd_*),
 // а у вошедшего игрока ещё и на сервере: после каждого изменения он уходит туда.
 const TOKEN = 'bd_token';
-const PROGRESS = /^bd_(name2|fighter|coins|tr_|gown_|gsel_)/;
+const PROGRESS = /^bd_(name2|avatar|fighter|coins|tr_|gown_|gsel_)/;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -48,6 +48,10 @@ async function api(method, url, body) {
   return data;
 }
 
+// запросы от имени вошедшего игрока (окно профиля)
+export const authed = (method, url, body) => api(method, url, body);
+export const authToken = () => (user ? token : null);
+
 function setToken(t) {
   token = t;
   try { t ? localStorage.setItem(TOKEN, t) : localStorage.removeItem(TOKEN); } catch {}
@@ -63,7 +67,14 @@ function pushProgress() {
   clearTimeout(saveTimer); saveTimer = null;
   if (!user) return;
   const p = readProgress();
-  api('POST', '/api/progress', { progress: p, name: p.name2 || 'Игрок' }).catch((e) => { if (e.status === 401) signedOut(); });
+  api('POST', '/api/progress', { progress: p, name: p.name2 || 'Игрок' }).then((r) => {
+    // ник или аватарку поменял главный разработчик — берём с сервера
+    if (r?.name != null) {
+      try { localStorage.setItem('bd_name2', JSON.stringify(r.name)); localStorage.setItem('bd_avatar', JSON.stringify(r.avatar || '')); } catch {}
+      if (user) { user.name = r.name; user.avatar = r.avatar || ''; }
+      onChange();
+    }
+  }).catch((e) => { if (e.status === 401) signedOut(); });
 }
 addEventListener('pagehide', () => { if (saveTimer) pushProgress(); });
 addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) pushProgress(); });

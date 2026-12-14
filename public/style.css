@@ -440,3 +440,65 @@ body.touchmode #ammo { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 .acc-mail { color: #fff; font: 700 15px 'Rubik', sans-serif; background: rgba(20,14,60,.45); border-radius: 10px; padding: 8px 10px; margin: 0 0 10px; word-break: break-all; }
 .acc-out { width: 100%; margin-top: 14px; padding: 11px; border-radius: 14px; border: 4px solid var(--ink); background: #ff4d5e; color: #fff; font: 900 18px 'Rubik', sans-serif; box-shadow: 0 4px 0 var(--ink); cursor: pointer; }
 @media (max-width: 700px) { .accbadge { font-size: 13px; padding: 7px 10px; } }
+
+/* ---------- профиль, аватарки, значки ролей ---------- */
+.avatar.emo { font-size: 26px; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
+.pnrow { display: inline-flex; align-items: center; gap: 5px; }
+#pbadge:empty { display: none; }
+.profile.has-req .avatar { box-shadow: 0 0 0 3px #ff4d5e; }
+.rbadge { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; margin-left: 4px; flex: none; filter: drop-shadow(0 2px 0 rgba(28,24,56,.6)); }
+.rbadge svg { display: block; width: 100%; height: 100%; }
+.rbadge.owner { width: 1.35em; height: 1.35em; vertical-align: -0.3em; animation: rb-glow 2.4s ease-in-out infinite; }
+@keyframes rb-glow { 0%, 100% { filter: drop-shadow(0 0 2px #ffd23f) drop-shadow(0 2px 0 rgba(28,24,56,.6)); transform: rotate(0); }
+  50% { filter: drop-shadow(0 0 7px #ffb000) drop-shadow(0 2px 0 rgba(28,24,56,.6)); transform: rotate(12deg) scale(1.08); } }
+.tag .nmrow { display: flex; align-items: center; justify-content: center; }
+.tag .rb .rbadge { -webkit-text-stroke: 0; }
+.tag .rb:empty { display: none; }
+
+.pf-box { width: min(460px, 100%); position: relative; }
+.pf-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; }
+.pf-head .avatar, .pf-av { width: 72px; height: 72px; font-size: 36px; border-radius: 16px; flex: none; display: grid; place-items: center; border: 4px solid var(--ink); font-weight: 900; color: var(--ink); }
+.pf-head .avatar.emo, .pf-av.emo { font-size: 40px; }
+.pf-nm { color: #fff; font: 900 24px 'Rubik', sans-serif; -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 2px 0 var(--ink); word-break: break-word; }
+.pf-role { color: #ffe25c; font: 800 14px 'Rubik', sans-serif; text-shadow: 0 2px 0 var(--ink); margin-top: 4px; display: flex; align-items: center; gap: 2px; }
+.pf-role .rbadge { margin: 0 4px 0 0; font-size: 18px; }
+.pf-lbl { display: block; color: #dfe9ff; font: 800 13px 'Rubik', sans-serif; margin: 8px 0 6px; text-transform: uppercase; letter-spacing: .5px; }
+.pf-name { margin: 0 0 4px; }
+.pf-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.pf-colors button { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--ink); cursor: pointer; }
+.pf-colors button.on { outline: 3px solid #fff; outline-offset: 1px; }
+.pf-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.pf-icons .avatar { width: 100%; height: 46px; cursor: pointer; font-size: 22px; padding: 0; }
+.pf-icons .avatar.emo { font-size: 24px; }
+.pf-icons .avatar.on { outline: 3px solid #fff; outline-offset: 1px; transform: scale(1.06); }
+.acc-err.ok { background: #22c55e; }
+.pf-search { margin: 0 0 10px; }
+.pf-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; }
+.pf-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 12px; border: 3px solid var(--ink); background: rgba(20,14,60,.45); color: #fff; cursor: pointer; text-align: left; font: 800 16px 'Rubik', sans-serif; }
+.pf-row:hover { background: rgba(20,14,60,.7); }
+.avatar.sm { width: 38px; height: 38px; font-size: 19px; border-width: 3px; flex: none; }
+.avatar.sm.emo { font-size: 21px; }
+.avatar.xs { display: inline-grid; width: 24px; height: 24px; font-size: 13px; border-width: 2px; border-radius: 7px; vertical-align: middle; }
+.avatar.xs.emo { font-size: 14px; }
+.pf-rn { flex: 1; display: flex; align-items: center; min-width: 0; }
+.pf-id { color: #b9c8ff; font-size: 13px; }
+.pf-back { border: 0; background: none; color: #fff; font: 900 16px 'Rubik', sans-serif; cursor: pointer; padding: 0 0 8px; text-shadow: 0 2px 0 var(--ink); }
+.pf-acts { display: flex; flex-direction: column; gap: 8px; }
+.pf-act { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 11px; border-radius: 14px; border: 4px solid var(--ink); font: 900 17px 'Rubik', sans-serif; color: #fff; box-shadow: 0 4px 0 var(--ink); cursor: pointer; }
+.pf-act .rbadge { font-size: 20px; margin: 0 6px 0 0; }
+.pf-act.ok { background: linear-gradient(#3fd06b, #15964a); }
+.pf-act.dev { background: linear-gradient(#9a6cff, #5b2fd6); }
+.pf-act.off { background: #ff4d5e; }
+.pf-act.edit { background: linear-gradient(#ffe25c, #ffc21a); color: var(--ink); }
+.pf-confirm, .pf-req { margin-top: 12px; background: rgba(20,14,60,.6); border: 3px solid var(--ink); border-radius: 14px; padding: 12px; color: #fff; font: 700 15px 'Rubik', sans-serif; }
+.pf-req { margin: 0 0 8px; }
+.pf-confirm p, .pf-req p { margin: 0 0 10px; line-height: 1.5; }
+.pf-confirm div, .pf-req div { display: flex; gap: 8px; }
+.pf-yes, .pf-no { flex: 1; padding: 10px; border-radius: 12px; border: 3px solid var(--ink); font: 900 16px 'Rubik', sans-serif; cursor: pointer; box-shadow: 0 3px 0 var(--ink); }
+.pf-yes { background: linear-gradient(#ffe25c, #ffc21a); color: var(--ink); }
+.pf-no { background: rgba(255,255,255,.15); color: #fff; }
+.pf-cnt { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; margin-left: 4px; border-radius: 10px; background: #ff4d5e; font-size: 13px; }
+.pf-toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); background: #22c55e; color: #fff; border: 3px solid var(--ink); border-radius: 12px; padding: 8px 14px; font: 900 15px 'Rubik', sans-serif; box-shadow: 0 4px 0 var(--ink); white-space: nowrap; }
+.pf-toast.bad { background: #ff4d5e; }
+.pf-login { color: #ffe25c; }
+.tag .rb { font-size: 17px; line-height: 0; }

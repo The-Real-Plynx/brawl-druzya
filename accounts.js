@@ -6,19 +6,26 @@
 //   DATABASE_URL      — адрес базы Postgres
 //   GOOGLE_CLIENT_ID  — ID клиента OAuth из Google Cloud (без него кнопки Google нет)
 //   AUTH_SECRET       — секрет для токенов входа (если нет — создаётся сам и хранится в базе)
+//   OWNER_EMAIL       — почта главного разработчика (можно несколько через запятую)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { cleanAvatar, isDevRole } from './shared/profile.js';
 
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 const TOKEN_DAYS = 180;
+const OWNERS = (process.env.OWNER_EMAIL || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // ---------- хранилище ----------
-// user: { id, email, pass, googleId, name, progress, created }
+// user: { id, email, pass, googleId, name, progress, created, role, avatar, pin }
+//   role: null | 'ok' | 'dev' (главный разработчик — по OWNER_EMAIL, в базе не хранится)
+//   pin: ник или аватарку поменял разработчик — устройство игрока должно взять их с сервера
+// request: { id, by, target, name, avatar, created } — разработчик просит главного поменять чужой профиль
 function fileStore(file) {
   let data = { seq: 0, users: [], meta: {} };
   try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  data.requests ||= []; data.rseq ||= 0;
   let timer = null;
   const save = () => {
     clearTimeout(timer);
@@ -38,6 +45,14 @@ function fileStore(file) {
     async create(u) { const n = { ...u, id: ++data.seq, created: Date.now() }; data.users.push(n); save(); return copy(n); },
     async update(id, patch) { const u = data.users.find((x) => x.id === id); if (u) { Object.assign(u, patch); save(); } },
     async meta(k, make) { if (data.meta[k] == null) { data.meta[k] = make(); save(); } return data.meta[k]; },
+    async search(q, limit) {
+      const n = Number(q), low = q.toLowerCase();
+      return data.users.filter((u) => (q === '' || u.id === n || String(u.name || '').toLowerCase().includes(low))).slice(-limit).reverse().map(copy);
+    },
+    async staff() { return data.users.filter((u) => u.role === 'dev' || OWNERS.includes(u.email)).map(copy); },
+    async addRequest(r) { data.requests = data.requests.filter((x) => !(x.by === r.by && x.target === r.target)); data.requests.push({ ...r, id: ++data.rseq, created: Date.now() }); save(); },
+    async requests() { return structuredClone(data.requests); },
+    async dropRequest(id) { const r = data.requests.find((x) => x.id === id); data.requests = data.requests.filter((x) => x.id !== id); save(); return r ? structuredClone(r) : null; },
   };
 }
 
@@ -45,7 +60,8 @@ async function pgStore(url) {
   const { default: pg } = await import('pg');
   const local = /localhost|127\.0\.0\.1/.test(url);
   const pool = new pg.Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: false }, max: 4 });
-  const row = (r) => r && { id: r.id, email: r.email, pass: r.pass, googleId: r.google_id, name: r.name, progress: r.progress || {}, created: +r.created };
+  const row = (r) => r && { id: r.id, email: r.email, pass: r.pass, googleId: r.google_id, name: r.name, progress: r.progress || {}, created: +r.created,
+    role: r.role || null, avatar: r.avatar || '', pin: !!r.pin };
   const one = async (sql, args) => row((await pool.query(sql, args)).rows[0]);
   return {
     kind: 'postgres',
@@ -54,6 +70,10 @@ async function pgStore(url) {
         id serial primary key, email text unique, pass text, google_id text unique,
         name text not null default 'Игрок', progress jsonb not null default '{}', created timestamptz not null default now())`);
       await pool.query('create table if not exists bd_meta (k text primary key, v text not null)');
+      await pool.query(`alter table bd_users add column if not exists role text,
+        add column if not exists avatar text not null default '', add column if not exists pin boolean not null default false`);
+      await pool.query(`create table if not exists bd_requests (id serial primary key, by_id int not null, target_id int not null,
+        name text, avatar text, created timestamptz not null default now())`);
     },
     byEmail: (e) => one('select * from bd_users where email = $1', [e]),
     byGoogle: (g) => one('select * from bd_users where google_id = $1', [g]),
@@ -61,7 +81,7 @@ async function pgStore(url) {
     create: (u) => one('insert into bd_users (email, pass, google_id, name, progress) values ($1, $2, $3, $4, $5) returning *',
       [u.email ?? null, u.pass ?? null, u.googleId ?? null, u.name, JSON.stringify(u.progress || {})]),
     async update(id, p) {
-      const cols = { email: 'email', pass: 'pass', googleId: 'google_id', name: 'name', progress: 'progress' };
+      const cols = { email: 'email', pass: 'pass', googleId: 'google_id', name: 'name', progress: 'progress', role: 'role', avatar: 'avatar', pin: 'pin' };
       const keys = Object.keys(p).filter((k) => cols[k]);
       if (!keys.length) return;
       await pool.query(`update bd_users set ${keys.map((k, i) => `${cols[k]} = $${i + 2}`).join(', ')} where id = $1`,
@@ -70,6 +90,23 @@ async function pgStore(url) {
     async meta(k, make) {
       await pool.query('insert into bd_meta (k, v) values ($1, $2) on conflict (k) do nothing', [k, make()]);
       return (await pool.query('select v from bd_meta where k = $1', [k])).rows[0].v;
+    },
+    async search(q, limit) {
+      const n = /^\d+$/.test(q) ? Number(q) : -1;
+      return (await pool.query(`select * from bd_users where $1 = '' or id = $2 or name ilike '%' || $1 || '%' order by id desc limit $3`,
+        [q.replace(/[%_\\]/g, '\\$&'), n, limit])).rows.map(row);
+    },
+    async staff() { return (await pool.query("select * from bd_users where role = 'dev' or lower(email) = any($1)", [OWNERS])).rows.map(row); },
+    async addRequest(r) {
+      await pool.query('delete from bd_requests where by_id = $1 and target_id = $2', [r.by, r.target]);
+      await pool.query('insert into bd_requests (by_id, target_id, name, avatar) values ($1, $2, $3, $4)', [r.by, r.target, r.name, r.avatar]);
+    },
+    async requests() {
+      return (await pool.query('select * from bd_requests order by id')).rows.map((r) => ({ id: r.id, by: r.by_id, target: r.target_id, name: r.name, avatar: r.avatar, created: +r.created }));
+    },
+    async dropRequest(id) {
+      const r = (await pool.query('delete from bd_requests where id = $1 returning *', [id])).rows[0];
+      return r && { id: r.id, by: r.by_id, target: r.target_id, name: r.name, avatar: r.avatar };
     },
   };
 }
@@ -132,7 +169,12 @@ const cleanProgress = (p) => {
   const s = JSON.stringify(p);
   return s.length > 20000 ? null : JSON.parse(s);
 };
-const pub = (u) => ({ id: u.id, email: u.email, name: u.name, google: !!u.googleId, hasPassword: !!u.pass, progress: u.progress || {} });
+const roleOf = (u) => (u && u.email && OWNERS.includes(u.email.toLowerCase()) ? 'owner' : u?.role === 'dev' || u?.role === 'ok' ? u.role : null);
+const pub = (u) => ({ id: u.id, email: u.email, name: u.name, google: !!u.googleId, hasPassword: !!u.pass, progress: u.progress || {},
+  role: roleOf(u), avatar: u.avatar || '' });
+// что видят другие игроки: без почты и прогресса
+const card = (u) => ({ id: u.id, name: u.name, avatar: u.avatar || '', role: roleOf(u) });
+const needRole = (u, ...roles) => { if (!roles.includes(roleOf(u))) throw new HttpError(403, 'Это могут только разработчики'); };
 
 export async function createAccounts() {
   const db = process.env.DATABASE_URL
@@ -186,16 +228,81 @@ export async function createAccounts() {
     'POST /api/progress': async ({ user, body }) => {
       const progress = cleanProgress(body.progress);
       if (!progress) throw new HttpError(400, 'Слишком много данных');
+      if (user.pin) {
+        // ник или аватарку поменял разработчик: на сервере главнее, отдаём устройству
+        progress.name2 = user.name; progress.avatar = user.avatar || '';
+        await db.update(user.id, { progress, pin: false });
+        return { ok: true, name: user.name, avatar: user.avatar || '' };
+      }
       const patch = { progress };
       if (body.name != null) patch.name = cleanName(body.name) || 'Игрок';
+      if (progress.avatar != null) patch.avatar = cleanAvatar(progress.avatar);
       await db.update(user.id, patch);
       return { ok: true };
     },
+
+    // ---------- роли ----------
+    'GET /api/players': async ({ user, query }) => {
+      needRole(user, 'owner', 'dev');
+      const q = String(query.get('q') || '').trim().slice(0, 30);
+      return { players: (await db.search(q, 30)).map(card) };
+    },
+
+    // выдать или снять роль. Главный — кому угодно любую; разработчик — только «авторизованный»
+    'POST /api/role': async ({ user, body }) => {
+      needRole(user, 'owner', 'dev');
+      const t = await db.byId(Number(body.id));
+      if (!t) throw new HttpError(404, 'Нет такого игрока');
+      if (t.id === user.id) throw new HttpError(400, 'Себе роль менять нельзя');
+      const role = body.role === 'dev' || body.role === 'ok' ? body.role : null;
+      if (roleOf(t) === 'owner') throw new HttpError(403, 'Главного разработчика менять нельзя');
+      if (roleOf(user) === 'dev' && (role === 'dev' || roleOf(t) === 'dev')) throw new HttpError(403, 'Разработчиков назначает только главный разработчик');
+      await db.update(t.id, { role });
+      return { player: card({ ...t, role }) };
+    },
+
+    // поменять чужой ник или аватарку. Главный — сразу, разработчик — через запрос главному
+    'POST /api/player': async ({ user, body }) => {
+      needRole(user, 'owner', 'dev');
+      const t = await db.byId(Number(body.id));
+      if (!t) throw new HttpError(404, 'Нет такого игрока');
+      const name = body.name != null ? cleanName(body.name) || 'Игрок' : t.name;
+      const avatar = body.avatar != null ? cleanAvatar(body.avatar) : t.avatar || '';
+      if (roleOf(user) !== 'owner') {
+        if (roleOf(t) === 'owner') throw new HttpError(403, 'Профиль главного разработчика менять нельзя');
+        await db.addRequest({ by: user.id, target: t.id, name, avatar });
+        return { pending: true };
+      }
+      await db.update(t.id, { name, avatar, pin: t.id !== user.id });
+      return { player: card({ ...t, name, avatar }) };
+    },
+
+    'GET /api/requests': async ({ user }) => {
+      needRole(user, 'owner');
+      const out = [];
+      for (const r of await db.requests()) {
+        const [by, t] = [await db.byId(r.by), await db.byId(r.target)];
+        if (by && t) out.push({ id: r.id, by: card(by), target: card(t), name: r.name, avatar: r.avatar || '' });
+      }
+      return { requests: out };
+    },
+    'POST /api/requests/answer': async ({ user, body }) => {
+      needRole(user, 'owner');
+      const r = await db.dropRequest(Number(body.id));
+      if (!r) throw new HttpError(404, 'Запрос уже обработан');
+      if (body.ok) await db.update(r.target, { name: cleanName(r.name) || 'Игрок', avatar: cleanAvatar(r.avatar), pin: true });
+      return { ok: true };
+    },
   };
-  const needUser = new Set(['GET /api/me', 'POST /api/progress']);
+  const needUser = new Set(['GET /api/me', 'POST /api/progress', 'GET /api/players', 'POST /api/role', 'POST /api/player',
+    'GET /api/requests', 'POST /api/requests/answer']);
+
+  // роль по токену — для значка над бойцом в онлайн-бою
+  handle.roleForToken = async (t) => { const id = readToken(t); return id != null ? roleOf(await db.byId(id)) : null; };
+  return handle;
 
   // обработчик для http-сервера; возвращает false, если запрос не к /api/
-  return async function handle(req, res) {
+  async function handle(req, res) {
     const url = req.url.split('?')[0];
     if (!url.startsWith('/api/')) return false;
     const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -216,11 +323,12 @@ export async function createAccounts() {
         if (!user) throw new HttpError(401, 'Нужно войти заново');
       }
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-      send(200, await fn({ body, user, ip }));
+      const query = new URLSearchParams(req.url.split('?')[1] || '');
+      send(200, await fn({ body, user, ip, query }));
     } catch (e) {
       if (e instanceof HttpError) send(e.code, { error: e.message });
       else { console.error('api', key, e); send(500, { error: 'Ошибка на сервере, попробуй позже' }); }
     }
     return true;
-  };
+  }
 }

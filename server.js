@@ -42,7 +42,16 @@ const game = createGame();
 const wss = new WebSocketServer({ server });
 wss.on('connection', (ws) => {
   const c = game.connect((msg) => { if (ws.readyState === 1) ws.send(msg); });
-  ws.on('message', (raw) => { try { c.message(JSON.parse(raw)); } catch {} });
+  ws.on('message', async (raw) => {
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (m?.t === 'join') {
+      // значок у ника даёт только сервер: смотрим роль по токену входа
+      const token = m.token; delete m.token; delete m.rl;
+      try { m.rl = token ? await api.roleForToken(token) : null; } catch {}
+    }
+    try { c.message(m); } catch {}
+  });
   ws.on('close', () => c.close());
 });
 setInterval(() => game.tick(), TICK * 1000);
