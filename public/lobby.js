@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import { FIGHTERS, DEFAULT_FIGHTER, PLAYABLE } from '@shared/fighters.js';
 import { buildFighter } from './fighterModel.js';
 import { toon, withOutline } from './toon.js';
+import { progressChanged } from './account.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem('bd_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('bd_' + k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem('bd_' + k, JSON.stringify(v)); } catch {} progressChanged(); },
 };
 export const profile = {
   get name() { return store.get('name2', '') || 'Игрок'; },

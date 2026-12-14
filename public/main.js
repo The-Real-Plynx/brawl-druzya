@@ -13,6 +13,7 @@ import { setupDev } from './dev.js';
 import { setupTouch, setStickSize, setStickAlpha, setControlMode } from './touch.js';
 import { setupSettings, onSettings } from './settings.js';
 import { setupMenu } from './menu.js';
+import { setupAccount, account } from './account.js';
 
 const $ = (id) => document.getElementById(id);
 let chosen = DEFAULT_FIGHTER;
@@ -646,11 +647,13 @@ const menu = setupMenu([
   { icon: '⚙️', title: 'Настройки', run: () => settingsUi.open() },
   { icon: '👥', title: 'Бойцы', run: () => $('btnFighters').click() },
   { icon: '✏️', title: 'Изменить имя', run: () => $('profile').click() },
+  ...(OFFLINE_ONLY ? [] : [{ icon: '👤', title: 'Аккаунт', run: () => account.open() }]),
   { icon: '➕', title: 'Позвать друга', run: () => document.querySelector('.invite').click() },
   { icon: '🛠', title: 'Режим разраба', run: () => dev.toggle() },
   { icon: '❓', title: 'Помощь и поддержка', help: true },
 ]);
 $('setGameBtn').onclick = () => settingsUi.open({ canRename: false });
+if (!OFFLINE_ONLY) setupAccount({ changed: () => lobby.refresh() });
 let curQuality = null;
 onSettings((s) => {
   sfx.setVolume(s.sound ? s.volume / 100 : 0);

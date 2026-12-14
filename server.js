@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createGame, TICK } from './shared/game.js';
+import { createAccounts } from './accounts.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -17,7 +18,9 @@ const MOUNTS = [
   ['/vendor/three/', path.join(ROOT, 'node_modules/three')],
   ['/', path.join(ROOT, 'public')],
 ];
-const server = http.createServer((req, res) => {
+const api = await createAccounts();
+const server = http.createServer(async (req, res) => {
+  if (req.url.startsWith('/api/') && (await api(req, res))) return;
   let url = decodeURIComponent(req.url.split('?')[0]);
   if (url === '/') url = '/index.html';
   for (const [prefix, dir] of MOUNTS) {
