@@ -15,6 +15,10 @@ import { cleanAvatar, isDevRole } from './shared/profile.js';
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 const TOKEN_DAYS = 180;
 const OWNERS = (process.env.OWNER_EMAIL || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+// главный разработчик по умолчанию: отпечаток sha256 почты (саму почту в публичный код не кладём)
+const OWNER_HASHES = ['4d8a297b36c68a0876d8268d4ee3eae8c2b9ba747ff3b5ba6b3e8921bb136eed'];
+const isOwnerEmail = (e) => !!e && (OWNERS.includes(e.toLowerCase())
+  || OWNER_HASHES.includes(crypto.createHash('sha256').update(e.trim().toLowerCase()).digest('hex')));
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // ---------- хранилище ----------
@@ -49,7 +53,6 @@ function fileStore(file) {
       const n = Number(q), low = q.toLowerCase();
       return data.users.filter((u) => (q === '' || u.id === n || String(u.name || '').toLowerCase().includes(low))).slice(-limit).reverse().map(copy);
     },
-    async staff() { return data.users.filter((u) => u.role === 'dev' || OWNERS.includes(u.email)).map(copy); },
     async addRequest(r) { data.requests = data.requests.filter((x) => !(x.by === r.by && x.target === r.target)); data.requests.push({ ...r, id: ++data.rseq, created: Date.now() }); save(); },
     async requests() { return structuredClone(data.requests); },
     async dropRequest(id) { const r = data.requests.find((x) => x.id === id); data.requests = data.requests.filter((x) => x.id !== id); save(); return r ? structuredClone(r) : null; },
@@ -96,7 +99,6 @@ async function pgStore(url) {
       return (await pool.query(`select * from bd_users where $1 = '' or id = $2 or name ilike '%' || $1 || '%' order by id desc limit $3`,
         [q.replace(/[%_\\]/g, '\\$&'), n, limit])).rows.map(row);
     },
-    async staff() { return (await pool.query("select * from bd_users where role = 'dev' or lower(email) = any($1)", [OWNERS])).rows.map(row); },
     async addRequest(r) {
       await pool.query('delete from bd_requests where by_id = $1 and target_id = $2', [r.by, r.target]);
       await pool.query('insert into bd_requests (by_id, target_id, name, avatar) values ($1, $2, $3, $4)', [r.by, r.target, r.name, r.avatar]);
@@ -169,7 +171,7 @@ const cleanProgress = (p) => {
   const s = JSON.stringify(p);
   return s.length > 20000 ? null : JSON.parse(s);
 };
-const roleOf = (u) => (u && u.email && OWNERS.includes(u.email.toLowerCase()) ? 'owner' : u?.role === 'dev' || u?.role === 'ok' ? u.role : null);
+const roleOf = (u) => (u && isOwnerEmail(u.email) ? 'owner' : u?.role === 'dev' || u?.role === 'ok' ? u.role : null);
 const pub = (u) => ({ id: u.id, email: u.email, name: u.name, google: !!u.googleId, hasPassword: !!u.pass, progress: u.progress || {},
   role: roleOf(u), avatar: u.avatar || '' });
 // что видят другие игроки: без почты и прогресса
