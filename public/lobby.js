@@ -5,6 +5,7 @@ import { buildFighter } from './fighterModel.js';
 import { toon, withOutline } from './toon.js';
 import { progressChanged, account } from './account.js';
 import { paintAvatar, badgeHtml } from './profile.js';
+import { devModes, findDevMode } from './dev.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -19,14 +20,18 @@ export const profile = {
   get role() { return account.user?.role || null; }, // значок: только от сервера
   get fighter() { const f = store.get('fighter', DEFAULT_FIGHTER); return PLAYABLE.includes(f) ? f : DEFAULT_FIGHTER; },
   set fighter(v) { store.set('fighter', v); },
-  get mode() { const m = store.get('mode', 'bots'); return MODES[m] ? m : 'bots'; },
+  get mode() { const m = store.get('mode', 'bots'); return MODES[m] || findDevMode(m)?.maps.length ? m : 'bots'; },
   set mode(v) { store.set('mode', v); },
   coins: () => store.get('coins', 0),
   trophies: (f) => store.get('tr_' + f, 0),
   totalTrophies() { return PLAYABLE.reduce((s, f) => s + this.trophies(f), 0); },
   // гаджеты: купленные (номера) и взятый в бой у каждого бойца
   ownedGadgets: (f) => store.get('gown_' + f, []),
-  gadget(f) { const g = store.get('gsel_' + f, null); return this.ownedGadgets(f).includes(g) ? g : null; },
+  gadget(f) { const g = store.get('gsel_' + f, null); return this.ownedGadgets(f).includes(g) && this.gadgetOpen(f, g) ? g : null; },
+  // закрытые гаджеты (locked: 'maxed') — только при полной прокачке бойца (прокачки пока нет) или со статусом разработчика
+  isDev: () => store.get('devstatus', false),
+  maxed: (f) => false, // TODO: когда появится прокачка — true, если боец прокачан полностью
+  gadgetOpen(f, i) { const g = FIGHTERS[f].gadgets?.[i]; return !g?.locked || this.isDev() || this.maxed(f); },
   setGadget(f, i) { store.set('gsel_' + f, i); },
   buyGadget(f, i) {
     const price = FIGHTERS[f].gadgets[i].price || 0;
@@ -107,6 +112,14 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
     gs.forEach((g, i) => {
       const b = document.createElement('button');
       const has = owned.includes(i), on = sel === i, ask = confirmBuy === i;
+      if (!profile.gadgetOpen(id, i)) { // закрыт до полной прокачки
+        b.className = 'gchip locked';
+        b.title = g.desc;
+        b.innerHTML = `<span class="gci">🔒</span><span class="gct"><b>${g.name}</b><small>Полная прокачка</small></span>`;
+        b.onclick = () => tipText(`«${g.name}» откроется, когда ${FIGHTERS[id].name} будет полностью прокачан. ${g.desc}`);
+        box.append(b);
+        return;
+      }
       b.className = 'gchip' + (on ? ' on' : '') + (has ? ' own' : '') + (ask ? ' ask' : '');
       b.title = g.desc;
       const state = on ? 'В бою ✓' : has ? 'Взять' : ask ? 'Купить?' : `<i class="ico coin"></i>${g.price}`;
@@ -136,9 +149,9 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
     $('coins').textContent = profile.coins().toLocaleString('ru-RU');
     $('trophies').textContent = profile.totalTrophies();
     $('fsCoins').textContent = profile.coins().toLocaleString('ru-RU');
-    $('modeName').textContent = MODES[profile.mode].name;
+    $('modeName').textContent = MODES[profile.mode]?.name ?? findDevMode(profile.mode)?.name ?? '';
   }
-  if (offlineOnly) profile.mode = 'bots';
+  if (offlineOnly && profile.mode === 'online') profile.mode = 'bots';
   refreshTop();
   showFighter(profile.fighter);
 
@@ -280,6 +293,16 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
       b.disabled = offlineOnly && id === 'online';
       b.innerHTML = `<b>${m.name}</b><span>${b.disabled ? 'Появится, когда игра будет на сервере.' : m.desc}</span>`;
       b.onclick = () => { profile.mode = id; refreshTop(); close('modePanel'); };
+      list.append(b);
+    }
+    // свои режимы из режима разраба
+    for (const m of devModes()) {
+      const b = document.createElement('button');
+      b.className = 'mcell own' + (m.id === profile.mode ? ' sel' : '');
+      b.disabled = !m.maps.length;
+      const n = m.maps.length;
+      b.innerHTML = `<b>${m.name.replace(/[<&]/g, '')}</b><span>${n ? `${(m.summary || 'Свой режим, бой с ботами').replace(/[<&]/g, '')} · ${n} ${n === 1 ? 'карта' : n < 5 ? 'карты' : 'карт'}` : 'Карт пока нет: добавь их в панели «Разраб».'}</span>`;
+      b.onclick = () => { profile.mode = m.id; refreshTop(); close('modePanel'); };
       list.append(b);
     }
     open('modePanel');
