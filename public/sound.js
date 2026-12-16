@@ -35,3 +35,4 @@ export const kill = () => { tone({ f0: 660, f1: 990, dur: 0.15, type: 'triangle'
 export const die = () => tone({ f0: 400, f1: 60, dur: 0.6, type: 'sawtooth', vol: 0.1 });
 export const gadget = () => { tone({ f0: 500, f1: 1500, dur: 0.18, type: 'triangle', vol: 0.12 }); setTimeout(() => tone({ f0: 1200, f1: 700, dur: 0.12, type: 'triangle', vol: 0.08 }), 90); };
 export const thud = () => { tone({ f0: 160, f1: 50, dur: 0.3, type: 'sine', vol: 0.25 }); tone({ f0: 600, dur: 0.2, noise: true, vol: 0.12 }); };
+export const tick = () => tone({ f0: 1100, f1: 1500, dur: 0.07, type: 'triangle', vol: 0.1 }); // круг заряда Доминика заполнился

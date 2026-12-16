@@ -1,6 +1,6 @@
 // Боты для тренировки: ищут ближайшего врага, держат дистанцию, стреляют, бродят по карте.
 import { FIGHTERS } from './fighters.js';
-import { MAP_W, MAP_H, tileAt, blocksMove, blocksShot, moveCircle, isBush } from './map.js';
+import { MAP_W, MAP_H, tileAt, blocksMove, blocksShot, moveCircle, isBush, markers } from './map.js';
 
 const BOT_NAMES = ['Кекс', 'Шмель', 'Пончик', 'Гриша', 'Буся', 'Фантик'];
 export const botName = (i) => 'Бот ' + BOT_NAMES[i % BOT_NAMES.length];
@@ -70,6 +70,7 @@ export function runBots(players, dt) {
         p.aim = Math.atan2(dx + tvx * lead, dz + tvz * lead) + (Math.random() - 0.5) * 0.25;
         if (d < a.range * 0.95 && Math.random() < 0.12) p.shoot = true;
         useGadget(p, def, (g) => g.kind === 'homing' && d < g.seek && !p.charged, d);
+        useGadget(p, def, (g) => (g.kind === 'chain' || g.kind === 'carry') && d < a.range && !p.charged && p.carryLvl == null, d);
       } else {
         // за стеной: заряжаем «Свечу» и бьём навесом
         useGadget(p, def, (g) => g.kind === 'lob' && d < g.range && d > g.minRange && !p.charged, d);
@@ -77,14 +78,33 @@ export function runBots(players, dt) {
         ai.wp = { x: t.x + (Math.random() - 0.5) * 4, z: t.z + (Math.random() - 0.5) * 4 };
       }
     }
+    ai.boxAim = false;
+    if (!t) {
+      // никого рядом: подбираем банку, а если её нет — ломаем ближайший ящик
+      let cube = null, cd = 10;
+      for (const c of players.cubes || []) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < cd) { cd = d; cube = c; } }
+      if (cube) ai.wp = { x: cube.x, z: cube.z };
+      else {
+        let box = null, bd = a.range * 0.9;
+        for (const b of markers('x')) {
+          if (tileAt(Math.floor(b.x), Math.floor(b.z)) !== 'x') continue; // уже сломан
+          const d = Math.hypot(b.x - p.x, b.z - p.z);
+          if (d >= bd) continue;
+          const k = Math.max(0, (d - 0.7) / d); // линия до края ящика
+          if (clearShot(p.x, p.z, p.x + (b.x - p.x) * k, p.z + (b.z - p.z) * k)) { bd = d; box = b; }
+        }
+        if (box) { p.aim = Math.atan2(box.x - p.x, box.z - p.z); ai.boxAim = true; if (Math.random() < 0.15) p.shoot = true; }
+      }
+    }
     if (!mx && !mz) {
       const dx = ai.wp.x - p.x, dz = ai.wp.z - p.z, d = Math.hypot(dx, dz);
       if (d < 0.5) ai.wp = randomFloor();
-      else { mx = dx / d; mz = dz / d; p.aim = Math.atan2(mx, mz); }
+      else { mx = dx / d; mz = dz / d; if (!ai.boxAim) p.aim = Math.atan2(mx, mz); }
     }
     const l = Math.hypot(mx, mz);
     if (l > 0.01) {
-      const r = moveCircle(p.x, p.z, (mx / l) * def.speed * dt, (mz / l) * def.speed * dt, def.radius);
+      const sp = def.speed * (p.speedX ?? 1); // speedX — правило своего режима
+      const r = moveCircle(p.x, p.z, (mx / l) * sp * dt, (mz / l) * sp * dt, def.radius);
       p.want = r;
     } else p.want = null;
     // застрял — новая точка

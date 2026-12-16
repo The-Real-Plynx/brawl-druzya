@@ -100,13 +100,15 @@
   <button id="setGameBtn" class="setgame" aria-label="Настройки">⚙️</button>
   <div id="placeHint" class="placehint" hidden>Нажми на арену, куда поставить манекена · Shift — несколько · Esc — отмена</div>
   <div id="score"></div>
+  <div id="timer" class="timer" hidden></div>
   <div id="banner" class="banner" hidden><b>Тренировочная пещера</b><span>Пробивайся через залы с роботами. Снайпер стреляет в ответ!</span></div>
   <div id="feed"></div>
   <div id="ammo"><div></div><div></div><div></div></div>
   <div id="gadgets" hidden></div>
   <div id="dead" hidden><div>ТЕБЯ ВЫБИЛИ</div><div id="respawn"></div></div>
   <div id="conn" hidden>Нет связи с сервером…</div>
-  <div id="results" hidden><div class="rbox"><h2 id="resultsTitle">МАТЧ ОКОНЧЕН</h2><div id="resultsList"></div><button id="resultsMenu">В меню</button></div></div>
+  <div id="out" hidden><div class="out-top"><div class="out-title">ТЫ ВЫБЫЛ</div><div id="outPlace" class="out-place">#2</div><div id="outWatch" class="out-watch"></div></div><button id="outExit" class="out-exit">Выйти</button></div>
+  <div id="results" hidden><div class="res-left"><h2 id="resultsTitle" class="res-place">МЕСТО: 1</h2><div id="resultsPlace" class="res-badge"></div><div id="resultsGain" class="res-gain"></div><div id="resultsList" class="res-list"></div></div><div class="res-btns"><button id="resultsAgain" class="res-again">ИГРАТЬ СНОВА</button><button id="resultsMenu" class="res-exit">ВЫЙТИ</button></div></div>
 </div>
 <script type="module" src="main.js"></script>
 </body>
