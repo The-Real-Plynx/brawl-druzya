@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { FIGHTERS, DEFAULT_FIGHTER, PLAYABLE } from '@shared/fighters.js';
 import { buildFighter } from './fighterModel.js';
+import { portrait } from './portrait.js';
 import { toon, withOutline } from './toon.js';
 import { progressChanged, account } from './account.js';
 import { paintAvatar, badgeHtml } from './profile.js';
@@ -279,7 +280,7 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
   $('fsBack').onclick = () => (viewing != null ? showGrid() : closeFighters());
   $('fsSort').onchange = () => { store.set('fsort', $('fsSort').value); fillGrid(); };
   $('fsPick').onclick = () => {
-    if (viewing !== profile.fighter) { profile.fighter = viewing; confirmBuy = null; refreshTop(); showFighter(viewing); }
+    if (viewing !== profile.fighter) { profile.fighter = viewing; confirmBuy = null; refreshTop(); showFighter(viewing); refreshTileIcon(); }
     closeFighters();
   };
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && fsOpen()) $('fsBack').onclick(); });
@@ -333,22 +334,19 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
   const up = () => { drag = null; };
   cv.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up);
 
-  // миниатюры бойцов для списка
+  // портреты бойцов для списка (и для кнопки «Бойцы» в меню)
   const thumbs = {};
   (async () => {
-    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-    r.setSize(160, 160);
-    const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff, 0x8877aa, 1.6));
-    const l = new THREE.DirectionalLight(0xffffff, 2); l.position.set(1, 3, 3); s.add(l);
-    const c = new THREE.PerspectiveCamera(26, 1, 0.1, 20); c.position.set(0, 1.25, 2.6); c.lookAt(0, 1.0, 0);
-    for (const id of PLAYABLE) {
-      const m = await buildFighter(FIGHTERS[id]);
-      m.root.rotation.y = 0.35; s.add(m.root); r.render(s, c);
-      thumbs[id] = r.domElement.toDataURL(); s.remove(m.root);
+    const ids = [profile.fighter, ...PLAYABLE.filter((x) => x !== profile.fighter)];
+    for (const id of ids) {
+      try { thumbs[id] = await portrait(id); } catch (e) { console.warn('портрет', id, e); continue; }
+      if (id === profile.fighter) refreshTileIcon();
       if (fsOpen() && viewing == null) { const img = document.querySelector(`#fighterGrid .fs-card[data-id="${id}"] .fs-pic`); if (img) img.innerHTML = `<img alt="" src="${thumbs[id]}">`; }
     }
-    r.dispose();
   })();
+  function refreshTileIcon() {
+    portrait(profile.fighter).then((url) => { $('btnFighters').querySelector('.ico, .tile-pic').outerHTML = `<img class="tile-pic" alt="" src="${url}">`; }, () => {});
+  }
 
   function resize() {
     cam.aspect = innerWidth / innerHeight;
@@ -365,7 +363,7 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
   }
 
   return {
-    refresh() { refreshTop(); showFighter(profile.fighter); },
+    refresh() { refreshTop(); showFighter(profile.fighter); refreshTileIcon(); },
     render(dt) {
       t += dt;
       resize();
