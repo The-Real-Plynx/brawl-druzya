@@ -33,6 +33,12 @@ function shirtTexture(sh) {
       g.lineTo(W, H); g.lineTo(0, H); g.fill();
     }
   }
+  if (sh.raglan) { // тонкие косые швы от ворота к подмышкам, спереди и сзади
+    g.strokeStyle = hex(sh.raglan); g.lineWidth = 7; g.lineCap = 'round';
+    for (const cx of [W * 0.5, 0, W]) for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(cx + s * 34, H * 0.16); g.quadraticCurveTo(cx + s * 70, H * 0.26, cx + s * 112, H * 0.46); g.stroke();
+    }
+  }
   if (sh.collar) { g.fillStyle = hex(sh.collar); g.fillRect(0, 0, W, 14); }
   if (sh.number) {
     g.font = '900 64px Rubik, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -67,6 +73,26 @@ function tousledHair(head, color) {
     m.scale.set(1, 0.7, 0.8);
     m.position.set(i * 0.075, 0.2 - Math.abs(i) * 0.02, 0.27 - Math.abs(i) * 0.03);
     head.add(m);
+  }
+}
+
+// Короткая стрижка: плотная шапочка волос и маленькая чёлка торчком спереди.
+function shortHair(head, color) {
+  const mat = toon(color);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.356, 26, 12, 0, Math.PI * 2, 0, Math.PI * 0.46), mat);
+  cap.position.set(0, 0.03, -0.03); cap.rotation.x = -0.6; cap.scale.set(1.02, 1, 1.02);
+  withOutline(cap, 0.028); head.add(cap);
+  // виски
+  for (const sx of [-1, 1]) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), mat);
+    s.scale.set(0.45, 1, 1); s.position.set(sx * 0.3, 0.1, -0.08); head.add(s);
+  }
+  // чёлка: короткий ёжик, чуть приподнят
+  for (let i = -3; i <= 3; i++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), mat);
+    m.scale.set(1, 0.6, 0.9);
+    m.position.set(i * 0.055, 0.29 - Math.abs(i) * 0.012, 0.19 - Math.abs(i) * 0.02);
+    m.rotation.x = -0.9; withOutline(m, 0.015); head.add(m);
   }
 }
 
@@ -181,12 +207,18 @@ export function buildProcedural(def) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
+  const H = look.height ?? 1; // рост: 1 — обычный, меньше — ниже
+  body.scale.setScalar(H);
 
   const legGeo = C(0.11, 0.16).translate(0, -0.08, 0);
-  const legColor = look.shorts ? c.skin : 0x2b2b4a;
+  const legColor = look.pants ?? (look.shorts ? c.skin : 0x2b2b4a);
   const legL = part(legGeo, legColor, -0.13, 0.32, 0, body);
   const legR = part(legGeo, legColor, 0.13, 0.32, 0, body);
   if (look.socks) for (const leg of [legL, legR]) part(new THREE.CylinderGeometry(0.115, 0.115, 0.16, 12), look.socks, 0, -0.17, 0, leg, 0.02);
+  if (look.pantsLogo) { // маленький значок на левой штанине
+    const logo = new THREE.Mesh(new THREE.CircleGeometry(0.03, 12), toon(look.pantsLogo));
+    logo.position.set(-0.05, -0.02, 0.105); logo.rotation.y = -0.4; legL.add(logo);
+  }
   const shoeColor = look.shoes ?? 0xffffff;
   const shoeL = part(S(0.13), shoeColor, 0, -0.2, 0.04, legL, 0.03); shoeL.scale.set(1, 0.6, 1.3);
   const shoeR = part(S(0.13), shoeColor, 0, -0.2, 0.04, legR, 0.03); shoeR.scale.set(1, 0.6, 1.3);
@@ -202,7 +234,7 @@ export function buildProcedural(def) {
   if (look.shorts) {
     const sh = part(new THREE.CylinderGeometry(0.27, 0.3, 0.16, 18), look.shorts, 0, 0.38, 0, body, 0.025);
     sh.scale.z = 0.85;
-  } else part(new THREE.CylinderGeometry(0.265, 0.27, 0.07, 18), c.accent, 0, 0.47, 0, body, 0.02);
+  } else part(new THREE.CylinderGeometry(0.265, 0.27, 0.07, 18), look.pants ?? c.accent, 0, 0.47, 0, body, 0.02);
   if (look.sleeves) for (const sx of [-1, 1]) {
     const sl = part(S(0.13), look.sleeves, sx * 0.29, 0.75, 0, body, 0.025);
     sl.scale.set(1, 0.9, 1);
@@ -222,6 +254,7 @@ export function buildProcedural(def) {
   body.add(head);
   part(S(0.34, 28, 20), c.skin, 0, 0, 0, head, 0.045);
   if (look.hair === 'tousled') tousledHair(head, c.hair);
+  else if (look.hair === 'short') shortHair(head, c.hair);
   else {
     const hair = part(new THREE.SphereGeometry(0.36, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), c.hair, 0, 0.03, -0.03, head, 0.03);
     hair.rotation.x = -0.25;
@@ -237,16 +270,24 @@ export function buildProcedural(def) {
   mouth.position.set(0, -0.13, 0.31); mouth.rotation.z = Math.PI;
   head.add(mouth);
 
-  const armL = part(C(0.08, 0.16), c.skin, -0.33, 0.66, 0, body);
+  const armColor = look.sleevesLong ?? c.skin; // длинные рукава: рука цвета кофты + ладонь
+  const armL = part(C(0.08, 0.16), armColor, -0.33, 0.66, 0, body);
   armL.rotation.z = -0.35;
+  if (look.sleevesLong) part(S(0.075), c.skin, 0, -0.17, 0, armL, 0.02);
   const armR = new THREE.Group();
   armR.position.set(0.3, 0.68, 0.08);
   body.add(armR);
-  part(C(0.08, 0.16), c.skin, 0, 0, 0.08, armR).rotation.x = Math.PI / 2;
+  part(C(0.08, 0.16), armColor, 0, 0, 0.08, armR).rotation.x = Math.PI / 2;
+  if (look.sleevesLong && look.weapon !== 'fist') part(S(0.075), c.skin, 0, 0, 0.25, armR, 0.02);
   const gun = new THREE.Group();
   gun.position.set(0, 0, 0.3);
   armR.add(gun);
-  if (look.weapon === 'ball') { // мяч в руке вместо бластера
+  let fist = null;
+  if (look.weapon === 'fist') { // без оружия: большой кулак, который улетает при ударе и отрастает обратно
+    fist = new THREE.Group(); fist.position.set(0, 0, -0.06); gun.add(fist);
+    part(S(0.11), c.skin, 0, 0, 0, fist, 0.025).scale.set(1, 0.85, 1.1);
+    for (const sx of [-0.05, -0.017, 0.017, 0.05]) part(S(0.032, 8, 6), c.skin, sx, 0.04, 0.09, fist, 0.01);
+  } else if (look.weapon === 'ball') { // мяч в руке вместо бластера
     const ball = new THREE.Mesh(S(0.15), new THREE.MeshToonMaterial({ map: footballTexture(), gradientMap: toon(0).gradientMap }));
     ball.position.set(0, 0.02, -0.05); withOutline(ball, 0.03); gun.add(ball);
   } else {
@@ -258,7 +299,7 @@ export function buildProcedural(def) {
   let t = 0, kick = 0;
   return {
     root,
-    muzzleOffset: new THREE.Vector3(0.3, 0.7, 0.75),
+    muzzleOffset: new THREE.Vector3(0.3 * H, 0.7 * H, 0.75),
     update(dt, moving) {
       t += dt * (moving ? 12 : 3);
       const sw = moving ? Math.sin(t) * 0.7 : 0;
@@ -267,8 +308,8 @@ export function buildProcedural(def) {
       body.position.y = moving ? Math.abs(Math.sin(t)) * 0.06 : Math.sin(t) * 0.015;
       head.rotation.z = moving ? Math.sin(t) * 0.05 : 0;
     },
-    recoil() { if (look.weapon === 'ball') kick = 0.3; else gun.position.z = 0.18; },
-    tick(dt) { kick = Math.max(0, kick - dt); gun.position.z += (0.3 - gun.position.z) * Math.min(1, dt * 15); },
+    recoil() { if (look.weapon === 'ball') kick = 0.3; else if (fist) { fist.scale.setScalar(0.01); gun.position.z = 0.45; } else gun.position.z = 0.18; },
+    tick(dt) { kick = Math.max(0, kick - dt); if (fist) fist.scale.setScalar(Math.min(1, fist.scale.x + dt * 2.5)); gun.position.z += (0.3 - gun.position.z) * Math.min(1, dt * 15); },
   };
 }
 

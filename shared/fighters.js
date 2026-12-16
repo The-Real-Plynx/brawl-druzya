@@ -10,7 +10,7 @@ export const FIGHTERS = {
     rarity: 'common', // common, rare, super, epic, mythic, legendary
     description: 'Базовый боец: стреляет веером из трёх снарядов.',
     hp: 3200,
-    speed: 4.6,
+    speed: 3.7, // было 4.6, Иван попросил помедленнее (2026-12-14)
     radius: 0.42,
     colors: { body: 0x3fa9f5, accent: 0xffd23f, skin: 0xffc99a, hair: 0x5a3a22 },
     model: null, // путь к .glb, например 'models/vasya.glb'
@@ -21,8 +21,8 @@ export const FIGHTERS = {
       bullets: 3,
       spreadDeg: 16,
       damage: 380,
-      range: 8.5,
-      speed: 15,
+      range: 6.5, // было 8.5 (2026-12-14, Иван: стреляют через всю карту)
+      speed: 12,  // было 15
       radius: 0.16,
       ammo: 3,
       reload: 1.3,   // секунд на один заряд
@@ -36,7 +36,7 @@ export const FIGHTERS = {
     rarity: 'legendary',
     description: 'Бьёт футбольным мячом издалека. Мяч разгоняется, и чем дальше летит, тем больнее.',
     hp: 2700,
-    speed: 4.7,
+    speed: 3.8, // было 4.7
     radius: 0.42,
     colors: { body: 0xffffff, accent: 0x1b2a4a, skin: 0xf9cfae, hair: 0xecc77e },
     look: {
@@ -56,14 +56,17 @@ export const FIGHTERS = {
       desc: 'Мяч стартует медленно и разгоняется. Вблизи 500 урона, на краю дальности 1700.',
       kind: 'spread', bullets: 1, spreadDeg: 0,
       visual: 'ball',
-      range: 11,
+      range: 8.5, // было 11
       speed: 5,        // стартует медленно…
-      accel: 32,       // …и разгоняется
-      maxSpeed: 24,
+      accel: 24,       // …и разгоняется (было 32)
+      maxSpeed: 18,    // было 24
       damage: 500,     // урон вблизи
       damageFar: 1700, // урон на максимальной дальности
       radius: 0.22,
       ammo: 3, reload: 2.0, cooldown: 0.6, color: 0xffffff,
+      // держишь кнопку атаки — мяч заряжается: +урон растёт всё быстрее, максимум удара 30 000 (около 30 секунд).
+      // Заряженный мяч летит быстрее (до ×2.5), а с 10% заряда проламывает стены
+      hold: { delay: 0.25, rate: 300, accel: 22.8, max: 30000, speedUp: 1.5, smashAt: 0.1 },
       bounce: { speed: 8, dist: 3 }, // от стены мяч отскакивает; на полной скорости — на 3 клетки, вблизи почти не отскакивает
     },
     // Гаджеты покупаются в меню за монеты (price), в бой берётся только один (клавиша Q).
@@ -71,11 +74,58 @@ export const FIGHTERS = {
     gadgets: [
       { kind: 'homing', name: 'Крученый', icon: '🌀', price: 100, cooldown: 10,
         desc: 'Над Назаром появляется закрученный мяч. Следующий удар летит туда, куда целишься, загибается дугой и обязательно попадает во врага, даже за стеной.',
-        range: 14, seek: 11, speed: 7, accel: 6, maxSpeed: 10, straight: 2.5, turn: 1.6, turnGrow: 5, coneDeg: 40, color: 0x7fd8ff },
+        range: 11, seek: 9, speed: 7, accel: 6, maxSpeed: 10, straight: 2.5, turn: 1.6, turnGrow: 5, coneDeg: 40, color: 0x7fd8ff },
       { kind: 'lob', name: 'Свеча', icon: '☄️', price: 150, cooldown: 12,
         desc: 'Над Назаром появляется мяч. Следующий удар — свеча: мяч летит по дуге через стены. Центром 2500, краем 1500.',
-        range: 9, minRange: 2, flight: 0.95, height: 4.5,
+        range: 7, minRange: 2, flight: 0.95, height: 4.5,
         center: 0.8, edge: 1.7, damageCenter: 2500, damage: 1500 },
+    ],
+  },
+  dominik: {
+    // Друг №2 (фото от Ивана, 2026-12-14): Доминик, короткая светлая стрижка, всё чёрное спортивное, серые носки.
+    name: 'Доминик',
+    rarity: 'legendary',
+    description: 'Выстреливает кулаком. Чем дольше наводится, тем сильнее удар и тем точнее кулак сам находит врага.',
+    hp: 3000,
+    speed: 3.8,
+    radius: 0.42,
+    colors: { body: 0x1c1c22, accent: 0x8f96a3, skin: 0xf6d2b8, hair: 0xb98e5a },
+    look: {
+      hair: 'short',
+      weapon: 'fist',
+      height: 0.86, // Иван: Доминик ниже Назара
+      shirt: { base: 0x1c1c22, raglan: 0x8f96a3 },
+      sleevesLong: 0x1c1c22,
+      pants: 0x17171c,
+      pantsLogo: 0xffffff,
+      socks: 0xc9ccd2,
+      shoes: 0xc9ccd2,
+      eyes: 0x5a6f86,
+    },
+    model: null,
+    attack: {
+      // Придумал Иван (2026-12-14): стреляет кулаком. Заряд — наводкой: наведи прицел на врага (не нажимая),
+      // под ним заполняется круг, потом следующий поверх, без конца; увёл прицел — круги убывают.
+      // Чем больше кругов, тем больше урон и тем сильнее кулак доворачивает (с fullHome кругов — как «Крученый»).
+      title: 'Заряженный кулак',
+      desc: 'Наведи прицел на врага и подержи, не стреляя: под ним заполняется круг, потом ещё и ещё. Чем больше кругов, тем больнее удар и тем точнее кулак сам летит во врага дугой. По пути во врага кулак проламывает стены.',
+      kind: 'spread', bullets: 1, spreadDeg: 0,
+      visual: 'fist',
+      damage: 400, range: 8, speed: 7, radius: 0.2,
+      ammo: 3, reload: 1.6, cooldown: 0.5, color: 0xffb020,
+      // fill — сек на один круг, drain — сек, за сколько круг убывает; perCircle — урон за круг;
+      // fullHome — сколько кругов до полной наводки; turn/turnGrow/straight — как у «Крученого»; turnMax — доворот до этого
+      charge: { fill: 1.5, drain: 1.5, perCircle: 600, fullHome: 1, aimWidth: 0.9, turn: 1.6, turnGrow: 5, straight: 2.5, turnMax: 3, smash: true }, // smash — кулак, летящий во врага, проламывает стены и бочки (они возвращаются через 40 с)
+    },
+    gadgets: [
+      { kind: 'chain', name: 'Цепной кулак', icon: '⛓️', price: 120, cooldown: 12, mul: 0.5, range: 5,
+        desc: 'Над Домиником появляется кулак. Следующий удар, попав во врага, отскакивает в ближайшего другого врага (до 5 клеток) и бьёт его вполовину слабее.' },
+      { kind: 'carry', name: 'Добивка', icon: '🎯', price: 150, cooldown: 14,
+        desc: 'Заряди врага кругами, нажми гаджет и ударь. Следующий удар по другому врагу будет таким же сильным и точным, и наводиться заново не нужно.' },
+      // Закрытый гаджет (Иван, 2026-12-14): открывается только при полной прокачке бойца, разработчикам — всегда.
+      { kind: 'breach', name: '???', icon: '❓', price: 200000, // Иван: название именно «???», цена 200 000
+        cooldown: 20, locked: 'maxed',
+        desc: 'Над Домиником появляется кулак. Следующий удар проламывает любые стены на пути, даже края карты.' },
     ],
   },
   dummy: {
@@ -84,7 +134,7 @@ export const FIGHTERS = {
     name: 'Манекен',
     description: 'Мишень для тренировки.',
     hp: 4000,
-    speed: 2.2,
+    speed: 1.8,
     radius: 0.45,
     colors: { body: 0xd9b27a, accent: 0xe8423f, skin: 0xd9b27a, hair: 0x8a5a35 },
     look: { kind: 'dummy' },

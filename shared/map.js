@@ -4,22 +4,25 @@
 //  *  кусты (можно спрятаться)
 //  S  точка появления
 //  .  трава
+//  x  ящик с банкой (ломается пулями, из него выпадает банка: +10% к урону и ХП)
+//  k  черепки (как стена, но ломаются пулями; потом появляются снова)
+//  o  бочка (как стена)
 //  b  робот-боксёр, B  робот-босс, n  робот-снайпер (стреляет), m  робот-мышь — стоят на месте
 // Нижняя половина карты строится зеркально от верхней.
 const TOP = [
   "#########################",
   "#S.........***.........S#",
   "#...##.....***.....##...#",
-  "#...##.............##...#",
+  "#...##......x......##...#",
   "#.......**.....**.......#",
-  "#.......**..#..**.......#",
-  "#***........#........***#",
+  "#.......**.k#k.**.......#",
+  "#***.x......#......x.***#",
   "#***...~~.......~~...***#",
   "#......~~...*...~~......#",
   "#.##.......***.......##.#",
   "#.##...#...***...#...##.#",
-  "#......#.........#......#",
-  "#S.....#...###...#.....S#",
+  "#......#.x.....x.#......#",
+  "#S.....#...kkk...#.....S#",
 ];
 
 // Тренировочная пещера. Нарисовал Иван в редакторе карт (maps/trenirovochnaya-peshchera.json).
@@ -71,11 +74,21 @@ export let MAP_ROWS = MAPS.arena.rows;
 export let MAP_W = MAP_ROWS[0].length;
 export let MAP_H = MAP_ROWS.length;
 export let MAP_THEME = MAPS.arena.theme;
+// своя карта (режим разраба: загружена из файла редактора)
+export function registerMap(name, rows, theme) { MAPS[name] = { rows, theme: theme === 'cave' ? 'cave' : 'meadow' }; }
 export function setMap(name) {
   const m = MAPS[name] || MAPS.arena;
   MAP_NAME = MAPS[name] ? name : 'arena';
   MAP_ROWS = m.rows; MAP_W = MAP_ROWS[0].length; MAP_H = MAP_ROWS.length; MAP_THEME = m.theme;
+  broken.clear();
 }
+
+// ---------- ящики и черепки ----------
+// Ломающиеся клетки (x ящик, k черепки). Сломанная клетка превращается в траву, пока не появится снова. Ключ клетки: j * MAP_W + i.
+const broken = new Set();
+export const boxKey = (i, j) => j * MAP_W + i;
+export function setBoxBroken(key, isBroken) { if (isBroken) broken.add(key); else broken.delete(key); }
+export function isBoxBroken(key) { return broken.has(key); }
 
 // точки с заданным символом (центры клеток)
 export function markers(ch) {
@@ -86,10 +99,11 @@ export function markers(ch) {
 
 export function tileAt(i, j) {
   if (i < 0 || j < 0 || i >= MAP_W || j >= MAP_H) return '#';
-  return MAP_ROWS[j][i];
+  const t = MAP_ROWS[j][i];
+  return (t === 'x' || t === 'k' || t === '#' || t === 'o') && broken.has(j * MAP_W + i) ? '.' : t; // стены и бочки ломает кулак Доминика
 }
-export const blocksMove = (t) => t === '#' || t === '~' || t === 'c';
-export const blocksShot = (t) => t === '#' || t === 'c';
+export const blocksMove = (t) => t === '#' || t === '~' || t === 'c' || t === 'x' || t === 'k' || t === 'o';
+export const blocksShot = (t) => t === '#' || t === 'c' || t === 'x' || t === 'k' || t === 'o';
 
 export function spawnPoints() {
   const s = markers('S');
