@@ -48,6 +48,7 @@ function fileStore(file) {
     async byEmail(e) { return copy(data.users.find((u) => u.email === e)); },
     async byGoogle(g) { return copy(data.users.find((u) => u.googleId === g)); },
     async byId(id) { return copy(data.users.find((u) => u.id === id)); },
+    async byTag(t) { return copy(data.users.find((u) => u.tag === t)); },
     async create(u) { const n = { ...u, id: ++data.seq, created: Date.now() }; data.users.push(n); save(); return copy(n); },
     async update(id, patch) { const u = data.users.find((x) => x.id === id); if (u) { Object.assign(u, patch); save(); } },
     async meta(k, make) { if (data.meta[k] == null) { data.meta[k] = make(); save(); } return data.meta[k]; },
@@ -66,7 +67,7 @@ async function pgStore(url) {
   const local = /localhost|127\.0\.0\.1/.test(url);
   const pool = new pg.Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: false }, max: 4 });
   const row = (r) => r && { id: r.id, email: r.email, pass: r.pass, googleId: r.google_id, name: r.name, progress: r.progress || {}, created: +r.created,
-    role: r.role || null, avatar: r.avatar || '', pin: !!r.pin };
+    role: r.role || null, avatar: r.avatar || '', pin: !!r.pin, tag: r.tag || null };
   const one = async (sql, args) => row((await pool.query(sql, args)).rows[0]);
   return {
     kind: 'postgres',
@@ -79,14 +80,17 @@ async function pgStore(url) {
         add column if not exists avatar text not null default '', add column if not exists pin boolean not null default false`);
       await pool.query(`create table if not exists bd_requests (id serial primary key, by_id int not null, target_id int not null,
         name text, avatar text, created timestamptz not null default now())`);
+      await pool.query('alter table bd_users add column if not exists tag text unique');
+      await pool.query('alter table bd_requests add column if not exists tag text');
     },
     byEmail: (e) => one('select * from bd_users where email = $1', [e]),
     byGoogle: (g) => one('select * from bd_users where google_id = $1', [g]),
     byId: (id) => one('select * from bd_users where id = $1', [id]),
+    byTag: (t) => one('select * from bd_users where tag = $1', [t]),
     create: (u) => one('insert into bd_users (email, pass, google_id, name, progress) values ($1, $2, $3, $4, $5) returning *',
       [u.email ?? null, u.pass ?? null, u.googleId ?? null, u.name, JSON.stringify(u.progress || {})]),
     async update(id, p) {
-      const cols = { email: 'email', pass: 'pass', googleId: 'google_id', name: 'name', progress: 'progress', role: 'role', avatar: 'avatar', pin: 'pin' };
+      const cols = { email: 'email', pass: 'pass', googleId: 'google_id', name: 'name', progress: 'progress', role: 'role', avatar: 'avatar', pin: 'pin', tag: 'tag' };
       const keys = Object.keys(p).filter((k) => cols[k]);
       if (!keys.length) return;
       await pool.query(`update bd_users set ${keys.map((k, i) => `${cols[k]} = $${i + 2}`).join(', ')} where id = $1`,
@@ -103,14 +107,14 @@ async function pgStore(url) {
     },
     async addRequest(r) {
       await pool.query('delete from bd_requests where by_id = $1 and target_id = $2', [r.by, r.target]);
-      await pool.query('insert into bd_requests (by_id, target_id, name, avatar) values ($1, $2, $3, $4)', [r.by, r.target, r.name, r.avatar]);
+      await pool.query('insert into bd_requests (by_id, target_id, name, avatar, tag) values ($1, $2, $3, $4, $5)', [r.by, r.target, r.name, r.avatar, r.tag ?? null]);
     },
     async requests() {
-      return (await pool.query('select * from bd_requests order by id')).rows.map((r) => ({ id: r.id, by: r.by_id, target: r.target_id, name: r.name, avatar: r.avatar, created: +r.created }));
+      return (await pool.query('select * from bd_requests order by id')).rows.map((r) => ({ id: r.id, by: r.by_id, target: r.target_id, name: r.name, avatar: r.avatar, tag: r.tag || null, created: +r.created }));
     },
     async dropRequest(id) {
       const r = (await pool.query('delete from bd_requests where id = $1 returning *', [id])).rows[0];
-      return r && { id: r.id, by: r.by_id, target: r.target_id, name: r.name, avatar: r.avatar };
+      return r && { id: r.id, by: r.by_id, target: r.target_id, name: r.name, avatar: r.avatar, tag: r.tag || null };
     },
   };
 }
@@ -196,10 +200,12 @@ const cleanProgress = (p) => {
   return s.length > 20000 ? null : JSON.parse(s);
 };
 const roleOf = (u) => (u && isOwnerEmail(u.email) ? 'owner' : u?.role === 'dev' || u?.role === 'ok' ? u.role : null);
-const pub = (u) => ({ id: u.id, tag: tagOf(u.id), email: u.email, name: u.name, google: !!u.googleId, hasPassword: !!u.pass, progress: u.progress || {},
+// тег: свой (его ставят разработчики) или выданный по номеру
+const tagFor = (u) => (u.tag ? '#' + u.tag : tagOf(u.id));
+const pub = (u) => ({ id: u.id, tag: tagFor(u), email: u.email, name: u.name, google: !!u.googleId, hasPassword: !!u.pass, progress: u.progress || {},
   role: roleOf(u), avatar: u.avatar || '' });
 // что видят другие игроки: без почты и прогресса
-const card = (u) => ({ id: u.id, tag: tagOf(u.id), name: u.name, avatar: u.avatar || '', role: roleOf(u) });
+const card = (u) => ({ id: u.id, tag: tagFor(u), name: u.name, avatar: u.avatar || '', role: roleOf(u) });
 const needRole = (u, ...roles) => { if (!roles.includes(roleOf(u))) throw new HttpError(403, 'Это могут только разработчики'); };
 
 export async function createAccounts() {
@@ -211,6 +217,27 @@ export async function createAccounts() {
   console.log(`Аккаунты: хранятся в ${db.kind === 'postgres' ? 'базе Postgres' : 'файле (сотрётся при перезапуске на Render!)'}; Google ${GOOGLE_CLIENT_ID ? 'включён' : 'выключен'}`);
 
   const login = (u) => ({ token: makeToken(u.id), user: pub(u) });
+
+  // найти игрока по тегу: сначала свои теги, потом выданные по номеру
+  async function findTag(q) {
+    const t = String(q).trim().toUpperCase().replace(/^#/, '');
+    const own = await db.byTag(t);
+    if (own) return own;
+    const id = idOfTag(t);
+    const u = id && (await db.byId(id));
+    return u && !u.tag ? u : null;
+  }
+  // новый тег для игрока t: латиница и цифры, 3–12 знаков, не занят. Пустой — вернуть тег по номеру
+  async function checkTag(raw, t) {
+    const tag = String(raw).trim().toUpperCase().replace(/^#/, '');
+    if (!tag || '#' + tag === tagOf(t.id)) return null;
+    if (!/^[A-Z0-9]{3,12}$/.test(tag)) throw new HttpError(400, 'Тег: от 3 до 12 латинских букв и цифр');
+    const other = await findTag(tag);
+    if (other && other.id !== t.id) throw new HttpError(409, `Тег #${tag} уже занят`);
+    const id = idOfTag(tag); // совпадает с чужим тегом по номеру, даже если тот игрок его сменил
+    if (id && id !== t.id && (await db.byId(id))) throw new HttpError(409, `Тег #${tag} уже занят`);
+    return tag;
+  }
   const routes = {
     'GET /api/config': async () => ({ googleClientId: GOOGLE_CLIENT_ID || null, durable: db.kind === 'postgres', mail: mailOn }),
 
@@ -309,8 +336,10 @@ export async function createAccounts() {
     'GET /api/players': async ({ user, query }) => {
       needRole(user, 'owner', 'dev');
       const q = String(query.get('q') || '').trim().slice(0, 30);
-      const byTag = q.startsWith('#') || /^[0289PYLQGRJCUV]{4,}$/i.test(q) ? idOfTag(q) : null;
-      if (byTag) { const u = await db.byId(byTag); return { players: u ? [card(u)] : [] }; }
+      if (q.startsWith('#') || /^[A-Z0-9]{3,12}$/i.test(q)) {
+        const u = await findTag(q);
+        if (u || q.startsWith('#')) return { players: u ? [card(u)] : [] };
+      }
       return { players: (await db.search(q, 30)).map(card) };
     },
 
@@ -334,13 +363,14 @@ export async function createAccounts() {
       if (!t) throw new HttpError(404, 'Нет такого игрока');
       const name = body.name != null ? cleanName(body.name) || 'Игрок' : t.name;
       const avatar = body.avatar != null ? cleanAvatar(body.avatar) : t.avatar || '';
-      if (roleOf(user) !== 'owner') {
+      const tag = body.tag != null ? await checkTag(body.tag, t) : t.tag || null;
+      if (roleOf(user) !== 'owner' && t.id !== user.id) {
         if (roleOf(t) === 'owner') throw new HttpError(403, 'Профиль главного разработчика менять нельзя');
-        await db.addRequest({ by: user.id, target: t.id, name, avatar });
+        await db.addRequest({ by: user.id, target: t.id, name, avatar, tag });
         return { pending: true };
       }
-      await db.update(t.id, { name, avatar, pin: t.id !== user.id });
-      return { player: card({ ...t, name, avatar }) };
+      await db.update(t.id, { name, avatar, tag, pin: t.id !== user.id });
+      return { player: card({ ...t, name, avatar, tag }) };
     },
 
     'GET /api/requests': async ({ user }) => {
@@ -348,7 +378,7 @@ export async function createAccounts() {
       const out = [];
       for (const r of await db.requests()) {
         const [by, t] = [await db.byId(r.by), await db.byId(r.target)];
-        if (by && t) out.push({ id: r.id, by: card(by), target: card(t), name: r.name, avatar: r.avatar || '' });
+        if (by && t) out.push({ id: r.id, by: card(by), target: card(t), name: r.name, avatar: r.avatar || '', tag: r.tag ? '#' + r.tag : card(t).tag });
       }
       return { requests: out };
     },
@@ -356,7 +386,11 @@ export async function createAccounts() {
       needRole(user, 'owner');
       const r = await db.dropRequest(Number(body.id));
       if (!r) throw new HttpError(404, 'Запрос уже обработан');
-      if (body.ok) await db.update(r.target, { name: cleanName(r.name) || 'Игрок', avatar: cleanAvatar(r.avatar), pin: true });
+      if (body.ok) {
+        const t = await db.byId(r.target);
+        const tag = r.tag ? await checkTag(r.tag, t) : t?.tag || null; // тег мог занять кто-то другой
+        await db.update(r.target, { name: cleanName(r.name) || 'Игрок', avatar: cleanAvatar(r.avatar), tag, pin: true });
+      }
       return { ok: true };
     },
   };
