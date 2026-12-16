@@ -292,7 +292,7 @@ export function createGame() {
         al: p.alive, b: p.alive && isBush(p.x, p.z), am: +(p.ammo + p.reloadT / FIGHTERS[p.fighter].attack.reload).toFixed(2),
         k: p.kills, d: p.deaths, l: p.life, rt: p.alive ? 0 : +p.respawnT.toFixed(1),
         ...(p.gadget != null ? { g: p.gcd[p.gadget] && +p.gcd[p.gadget].toFixed(1), gi: p.gadget } : {}),
-        ...(p.charged && p.alive ? { ch: p.charged.kind === 'lob' ? 2 : 1 } : {}), ...(p.maxHp ? { mh: p.maxHp } : {}), ...(p.god ? { gd: 1 } : {}) });
+        ...(p.charged && p.alive ? { ch: p.charged.kind === 'lob' ? 2 : 1 } : {}), ...(p.maxHp ? { mh: p.maxHp } : {}), ...(p.god ? { gd: 1 } : {}), ...(p.role ? { rl: p.role } : {}) });
     }
     // самонаводящиеся мячи меняют курс, поэтому их положение рассылаем каждый тик
     const hm = projectiles.filter((pr) => pr.home).map((pr) => [pr.id, +pr.x.toFixed(2), +pr.z.toFixed(2), +pr.dx.toFixed(3), +pr.dz.toFixed(3), +pr.s.toFixed(1)]);
@@ -309,6 +309,7 @@ export function createGame() {
       message(m) {
         if (m.t === 'join' && !p.joined) {
           p.name = String(m.name || 'Игрок').slice(0, 16);
+          p.role = m.rl === 'owner' || m.rl === 'dev' || m.rl === 'ok' ? m.rl : null; // значок у ника
           p.fighter = FIGHTERS[m.fighter] ? m.fighter : DEFAULT_FIGHTER;
           p.gadget = Number.isInteger(m.gadget) && FIGHTERS[p.fighter].gadgets?.[m.gadget] ? m.gadget : null;
           p.joined = true;

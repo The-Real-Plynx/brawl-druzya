@@ -13,6 +13,8 @@ import { setupDev } from './dev.js';
 import { setupTouch, setStickSize, setStickAlpha, setControlMode } from './touch.js';
 import { setupSettings, onSettings } from './settings.js';
 import { setupMenu } from './menu.js';
+import { setupAccount, account, authToken } from './account.js';
+import { setupProfile, badgeHtml } from './profile.js';
 
 const $ = (id) => document.getElementById(id);
 let chosen = DEFAULT_FIGHTER;
@@ -254,7 +256,7 @@ function makeEnt(st) {
   e.group.add(shadow);
   e.tag = document.createElement('div');
   e.tag.className = 'tag' + (st.id === myId ? ' me' : '');
-  e.tag.innerHTML = `<div class="nm"></div><div class="bar"><i></i><span class="hpn"></span></div>`;
+  e.tag.innerHTML = `<div class="nmrow"><span class="nm"></span><span class="rb"></span></div><div class="bar"><i></i><span class="hpn"></span></div>`;
   labels.append(e.tag);
   return e;
 }
@@ -475,11 +477,11 @@ function start({ name, fighter, mode, gadget }) {
   if (mode === 'training') { $('score').hidden = true; $('banner').hidden = false; }
   if (mode === 'bots' || mode === 'training') {
     ws = localSocket((ev) => onMsg(JSON.parse(ev.data)), mode);
-    ws.send(JSON.stringify({ t: 'join', name, fighter: chosen, gadget: myGadget }));
+    ws.send(JSON.stringify({ t: 'join', name, fighter: chosen, gadget: myGadget, rl: profile.role }));
     return;
   }
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name, fighter: chosen, gadget: myGadget }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name, fighter: chosen, gadget: myGadget, token: authToken() }));
   ws.onmessage = (ev) => onMsg(JSON.parse(ev.data));
   ws.onclose = () => { $('conn').hidden = false; setTimeout(() => location.reload(), 3000); };
 }
@@ -645,12 +647,15 @@ const settingsUi = setupSettings({ onRename: () => $('profile').click(), onHelp:
 const menu = setupMenu([
   { icon: '⚙️', title: 'Настройки', run: () => settingsUi.open() },
   { icon: '👥', title: 'Бойцы', run: () => $('btnFighters').click() },
-  { icon: '✏️', title: 'Изменить имя', run: () => $('profile').click() },
+  { icon: '✏️', title: 'Профиль', run: () => $('profile').click() },
+  ...(OFFLINE_ONLY ? [] : [{ icon: '🆔', title: 'Друзья ID', run: () => account.open() }]),
   { icon: '➕', title: 'Позвать друга', run: () => document.querySelector('.invite').click() },
   { icon: '🛠', title: 'Режим разраба', run: () => dev.toggle() },
   { icon: '❓', title: 'Помощь и поддержка', help: true },
 ]);
 $('setGameBtn').onclick = () => settingsUi.open({ canRename: false });
+const profileUi = setupProfile({ lobby, profile });
+if (!OFFLINE_ONLY) setupAccount({ changed: () => { lobby.refresh(); profileUi.refresh(); } });
 let curQuality = null;
 onSettings((s) => {
   sfx.setVolume(s.sound ? s.volume / 100 : 0);
@@ -762,6 +767,7 @@ function frame(now) {
     e.tag.style.display = e.group.visible && front ? '' : 'none';
     e.tag.style.left = sx + 'px'; e.tag.style.top = sy + 'px';
     e.tag.querySelector('.nm').textContent = e.st.n;
+    if (e.rl !== (e.st.rl || null)) { e.rl = e.st.rl || null; e.tag.querySelector('.rb').innerHTML = badgeHtml(e.rl); }
     e.tag.querySelector('i').style.width = (100 * e.st.hp) / (e.st.mh || e.def.hp) + '%';
     e.tag.querySelector('.hpn').textContent = e.st.gd ? '∞' : Math.max(0, Math.round(e.st.hp)).toLocaleString('ru-RU');
     e.tag.style.color = e.id === myId ? '#5be36b' : '#fff';

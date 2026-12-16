@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createGame, TICK } from './shared/game.js';
+import { createAccounts } from './accounts.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -17,7 +18,9 @@ const MOUNTS = [
   ['/vendor/three/', path.join(ROOT, 'node_modules/three')],
   ['/', path.join(ROOT, 'public')],
 ];
-const server = http.createServer((req, res) => {
+const api = await createAccounts();
+const server = http.createServer(async (req, res) => {
+  if (req.url.startsWith('/api/') && (await api(req, res))) return;
   let url = decodeURIComponent(req.url.split('?')[0]);
   if (url === '/') url = '/index.html';
   for (const [prefix, dir] of MOUNTS) {
@@ -39,7 +42,16 @@ const game = createGame();
 const wss = new WebSocketServer({ server });
 wss.on('connection', (ws) => {
   const c = game.connect((msg) => { if (ws.readyState === 1) ws.send(msg); });
-  ws.on('message', (raw) => { try { c.message(JSON.parse(raw)); } catch {} });
+  ws.on('message', async (raw) => {
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (m?.t === 'join') {
+      // значок у ника даёт только сервер: смотрим роль по токену входа
+      const token = m.token; delete m.token; delete m.rl;
+      try { m.rl = token ? await api.roleForToken(token) : null; } catch {}
+    }
+    try { c.message(m); } catch {}
+  });
   ws.on('close', () => c.close());
 });
 setInterval(() => game.tick(), TICK * 1000);

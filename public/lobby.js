@@ -3,15 +3,20 @@ import * as THREE from 'three';
 import { FIGHTERS, DEFAULT_FIGHTER, PLAYABLE } from '@shared/fighters.js';
 import { buildFighter } from './fighterModel.js';
 import { toon, withOutline } from './toon.js';
+import { progressChanged, account } from './account.js';
+import { paintAvatar, badgeHtml } from './profile.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem('bd_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('bd_' + k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem('bd_' + k, JSON.stringify(v)); } catch {} progressChanged(); },
 };
 export const profile = {
   get name() { return store.get('name2', '') || 'Игрок'; },
   set name(v) { store.set('name2', v); },
+  get avatar() { return store.get('avatar', ''); },
+  set avatar(v) { store.set('avatar', v); },
+  get role() { return account.user?.role || null; }, // значок: только от сервера
   get fighter() { const f = store.get('fighter', DEFAULT_FIGHTER); return PLAYABLE.includes(f) ? f : DEFAULT_FIGHTER; },
   set fighter(v) { store.set('fighter', v); },
   get mode() { const m = store.get('mode', 'bots'); return MODES[m] ? m : 'bots'; },
@@ -126,7 +131,8 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
   // ---------- интерфейс ----------
   function refreshTop() {
     $('pname').textContent = profile.name;
-    $('pavatar').textContent = profile.name[0].toUpperCase();
+    paintAvatar($('pavatar'), profile.avatar, profile.name);
+    $('pbadge').innerHTML = badgeHtml(profile.role);
     $('coins').textContent = profile.coins().toLocaleString('ru-RU');
     $('trophies').textContent = profile.totalTrophies();
     $('fsCoins').textContent = profile.coins().toLocaleString('ru-RU');
