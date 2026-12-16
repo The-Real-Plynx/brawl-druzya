@@ -127,7 +127,7 @@ function render() {
   if (account.available && !me) {
     const p = document.createElement('p');
     p.className = 'itext small';
-    p.innerHTML = 'Значок у ника дают разработчики. Сначала <a href="#" class="pf-login">войди в аккаунт</a>.';
+    p.innerHTML = 'Значок у ника дают разработчики. Сначала <a href="#" class="pf-login">войди в Друзья ID</a>.';
     p.querySelector('a').onclick = (e) => { e.preventDefault(); close(); account.open(); };
     box.append(p);
   }
@@ -136,7 +136,7 @@ function render() {
 // ---------- вкладка «Игроки» ----------
 let lastQuery = '';
 function renderPlayers(box) {
-  box.innerHTML = `<input class="pf-search" placeholder="Ник или номер игрока" autocomplete="off"><div class="pf-list"><p class="itext small">Ищу…</p></div>
+  box.innerHTML = `<input class="pf-search" placeholder="Ник или тег игрока, например #8V0JP" autocomplete="off"><div class="pf-list"><p class="itext small">Ищу…</p></div>
     <p class="itext small">Здесь только игроки с аккаунтом.</p>`;
   const inp = box.querySelector('.pf-search');
   inp.value = lastQuery;
@@ -151,7 +151,7 @@ function renderPlayers(box) {
       for (const p of players) {
         const b = document.createElement('button');
         b.className = 'pf-row';
-        b.innerHTML = `${avatarHtml(p.avatar, p.name, 'sm')}<span class="pf-rn">${esc(p.name)}${badgeHtml(p.role)}</span><span class="pf-id">№${p.id}</span>`;
+        b.innerHTML = `${avatarHtml(p.avatar, p.name, 'sm')}<span class="pf-rn">${esc(p.name)}${badgeHtml(p.role)}</span><span class="pf-id">${esc(p.tag || '')}</span>`;
         b.onclick = () => renderPlayer(box, p);
         list.append(b);
       }
@@ -168,7 +168,7 @@ function renderPlayer(box, p) {
   const owner = myRole === 'owner';
   box.innerHTML = `<button class="pf-back">‹ Назад</button>
     <div class="pf-head">${avatarHtml(p.avatar, p.name)}<div><div class="pf-nm">${esc(p.name)}${badgeHtml(p.role)}</div>
-      <div class="pf-role">${p.role ? ROLES[p.role].name : 'Обычный игрок'} · №${p.id}</div></div></div>
+      <div class="pf-role">${p.role ? ROLES[p.role].name : 'Обычный игрок'} · ${esc(p.tag || '')}</div></div></div>
     <div class="pf-acts"></div>`;
   box.querySelector('.pf-back').onclick = () => renderPlayers(box);
   const acts = box.querySelector('.pf-acts');
@@ -221,7 +221,7 @@ async function renderRequests(box) {
     const changes = [];
     if (r.name !== r.target.name) changes.push(`ник <b>${esc(r.target.name)}</b> → <b>${esc(r.name)}</b>`);
     if (r.avatar !== r.target.avatar) changes.push(`аватарку ${avatarHtml(r.target.avatar, r.target.name, 'xs')} → ${avatarHtml(r.avatar, r.name, 'xs')}`);
-    d.innerHTML = `<p><b>${esc(r.by.name)}</b>${badgeHtml(r.by.role)} просит поменять игроку №${r.target.id}: ${changes.join(', ') || 'ничего не меняется'}</p>
+    d.innerHTML = `<p><b>${esc(r.by.name)}</b>${badgeHtml(r.by.role)} просит поменять игроку ${esc(r.target.tag || '')}: ${changes.join(', ') || 'ничего не меняется'}</p>
       <div><button class="pf-yes">Одобрить</button><button class="pf-no">Отклонить</button></div>`;
     const answer = (ok) => async () => {
       d.querySelectorAll('button').forEach((b) => (b.disabled = true));

@@ -7,10 +7,12 @@
 //   GOOGLE_CLIENT_ID  — ID клиента OAuth из Google Cloud (без него кнопки Google нет)
 //   AUTH_SECRET       — секрет для токенов входа (если нет — создаётся сам и хранится в базе)
 //   OWNER_EMAIL       — почта главного разработчика (можно несколько через запятую)
+//   SMTP_USER, SMTP_PASS — почта и пароль приложения, с которой Друзья ID шлёт коды входа
+//   SMTP_HOST, SMTP_PORT — сервер почты (по умолчанию smtp.gmail.com, 465)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cleanAvatar, isDevRole } from './shared/profile.js';
+import { cleanAvatar, isDevRole, tagOf, idOfTag } from './shared/profile.js';
 
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 const TOKEN_DAYS = 180;
@@ -162,6 +164,28 @@ function limited(ip) {
   return ++r.n > 20;
 }
 
+// ---------- коды входа на почту (Друзья ID) ----------
+const SMTP_USER = (process.env.SMTP_USER || '').trim();
+const SMTP_PASS = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
+const mailOn = !!(SMTP_USER && SMTP_PASS);
+let mailer = null;
+async function sendCode(email, code) {
+  if (!mailer) {
+    const { default: nm } = await import('nodemailer');
+    const port = Number(process.env.SMTP_PORT) || 465;
+    mailer = nm.createTransport({ host: process.env.SMTP_HOST || 'smtp.gmail.com', port, secure: port === 465, auth: { user: SMTP_USER, pass: SMTP_PASS } });
+  }
+  await mailer.sendMail({
+    from: `"Друзья ID" <${SMTP_USER}>`, to: email,
+    subject: `${code} — код входа в Друзья ID`,
+    text: `Твой код для входа в «Бравл друзья»: ${code}\n\nОн работает 10 минут. Если ты не входил в игру, просто удали это письмо.`,
+    html: `<div style="font-family:Arial,sans-serif;text-align:center;padding:24px"><h2 style="margin:0 0 8px">Друзья ID</h2>
+      <p>Твой код для входа в «Бравл друзья»:</p><p style="font-size:36px;font-weight:900;letter-spacing:8px;margin:12px 0">${code}</p>
+      <p style="color:#666">Он работает 10 минут. Если ты не входил в игру, просто удали это письмо.</p></div>`,
+  });
+}
+const codes = new Map(); // почта -> { code, exp, tries, sent }
+
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 
 // ---------- API ----------
@@ -172,10 +196,10 @@ const cleanProgress = (p) => {
   return s.length > 20000 ? null : JSON.parse(s);
 };
 const roleOf = (u) => (u && isOwnerEmail(u.email) ? 'owner' : u?.role === 'dev' || u?.role === 'ok' ? u.role : null);
-const pub = (u) => ({ id: u.id, email: u.email, name: u.name, google: !!u.googleId, hasPassword: !!u.pass, progress: u.progress || {},
+const pub = (u) => ({ id: u.id, tag: tagOf(u.id), email: u.email, name: u.name, google: !!u.googleId, hasPassword: !!u.pass, progress: u.progress || {},
   role: roleOf(u), avatar: u.avatar || '' });
 // что видят другие игроки: без почты и прогресса
-const card = (u) => ({ id: u.id, name: u.name, avatar: u.avatar || '', role: roleOf(u) });
+const card = (u) => ({ id: u.id, tag: tagOf(u.id), name: u.name, avatar: u.avatar || '', role: roleOf(u) });
 const needRole = (u, ...roles) => { if (!roles.includes(roleOf(u))) throw new HttpError(403, 'Это могут только разработчики'); };
 
 export async function createAccounts() {
@@ -188,7 +212,45 @@ export async function createAccounts() {
 
   const login = (u) => ({ token: makeToken(u.id), user: pub(u) });
   const routes = {
-    'GET /api/config': async () => ({ googleClientId: GOOGLE_CLIENT_ID || null, durable: db.kind === 'postgres' }),
+    'GET /api/config': async () => ({ googleClientId: GOOGLE_CLIENT_ID || null, durable: db.kind === 'postgres', mail: mailOn }),
+
+    // Друзья ID, шаг 1: есть ли аккаунт с этой почтой и как в него входить
+    'POST /api/check': async ({ body, ip }) => {
+      if (limited(ip)) throw new HttpError(429, 'Слишком много попыток, подожди 10 минут');
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(email) || email.length > 200) throw new HttpError(400, 'Проверь почту: похоже, в ней ошибка');
+      const u = await db.byEmail(email);
+      return { exists: !!u, password: !!u?.pass, google: !!u?.googleId, mail: mailOn };
+    },
+
+    // Друзья ID, шаг 2: код на почту
+    'POST /api/code': async ({ body, ip }) => {
+      if (!mailOn) throw new HttpError(400, 'Коды на почту пока не настроены, войди с паролем');
+      if (limited(ip)) throw new HttpError(429, 'Слишком много попыток, подожди 10 минут');
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(email) || email.length > 200) throw new HttpError(400, 'Проверь почту: похоже, в ней ошибка');
+      const old = codes.get(email);
+      if (old && Date.now() - old.sent < 30e3) {
+        if (!body.again && old.exp > Date.now()) return { sent: true }; // уже отправлен, просто ждём
+        throw new HttpError(429, 'Код уже отправлен, подожди полминуты');
+      }
+      const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+      try { await sendCode(email, code); }
+      catch (e) { console.error('почта', e.message); throw new HttpError(502, 'Не получилось отправить письмо, попробуй позже'); }
+      codes.set(email, { code, exp: Date.now() + 10 * 60e3, tries: 0, sent: Date.now() });
+      return { sent: true };
+    },
+    'POST /api/code/login': async ({ body }) => {
+      const email = String(body.email || '').trim().toLowerCase();
+      const c = codes.get(email);
+      if (!c || c.exp < Date.now()) throw new HttpError(401, 'Код устарел, попроси новый');
+      if (++c.tries > 5) { codes.delete(email); throw new HttpError(429, 'Слишком много ошибок, попроси новый код'); }
+      if (String(body.code || '').replace(/\D/g, '') !== c.code) throw new HttpError(401, 'Неверный код');
+      codes.delete(email);
+      let u = await db.byEmail(email);
+      if (!u) u = await db.create({ email, pass: null, name: cleanName(body.name) || 'Игрок', progress: cleanProgress(body.progress) || {} });
+      return login(u);
+    },
 
     'POST /api/register': async ({ body, ip }) => {
       if (limited(ip)) throw new HttpError(429, 'Слишком много попыток, подожди 10 минут');
@@ -247,6 +309,8 @@ export async function createAccounts() {
     'GET /api/players': async ({ user, query }) => {
       needRole(user, 'owner', 'dev');
       const q = String(query.get('q') || '').trim().slice(0, 30);
+      const byTag = q.startsWith('#') || /^[0289PYLQGRJCUV]{4,}$/i.test(q) ? idOfTag(q) : null;
+      if (byTag) { const u = await db.byId(byTag); return { players: u ? [card(u)] : [] }; }
       return { players: (await db.search(q, 30)).map(card) };
     },
 

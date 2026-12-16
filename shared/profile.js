@@ -37,3 +37,22 @@ export const ROLES = {
   ok: { name: 'Авторизованный игрок' },
 };
 export const isDevRole = (r) => r === 'owner' || r === 'dev';
+
+// Друзья ID: короткий тег игрока вида #B7QK2 из номера аккаунта (как у друзей в играх).
+// Перемешиваем номер, чтобы соседние аккаунты не шли подряд; обратимо.
+const TAG_ABC = '0289PYLQGRJCUV'; // без похожих букв
+const TAG_MUL = 7919, TAG_ADD = 104729, TAG_MOD = 2 ** 31;
+export function tagOf(id) {
+  let n = (Number(id) * TAG_MUL + TAG_ADD) % TAG_MOD, s = '';
+  do { s = TAG_ABC[n % TAG_ABC.length] + s; n = Math.floor(n / TAG_ABC.length); } while (n > 0);
+  return '#' + s;
+}
+export function idOfTag(tag) {
+  const t = String(tag || '').trim().toUpperCase().replace(/^#/, '').replace(/O/g, '0');
+  if (!t || [...t].some((c) => !TAG_ABC.includes(c))) return null;
+  let n = 0;
+  for (const c of t) n = n * TAG_ABC.length + TAG_ABC.indexOf(c);
+  if ((n - TAG_ADD) % TAG_MUL !== 0) return null;
+  const id = (n - TAG_ADD) / TAG_MUL;
+  return Number.isInteger(id) && id > 0 && tagOf(id) === '#' + t ? id : null;
+}

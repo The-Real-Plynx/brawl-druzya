@@ -648,7 +648,7 @@ const menu = setupMenu([
   { icon: '⚙️', title: 'Настройки', run: () => settingsUi.open() },
   { icon: '👥', title: 'Бойцы', run: () => $('btnFighters').click() },
   { icon: '✏️', title: 'Профиль', run: () => $('profile').click() },
-  ...(OFFLINE_ONLY ? [] : [{ icon: '👤', title: 'Аккаунт', run: () => account.open() }]),
+  ...(OFFLINE_ONLY ? [] : [{ icon: '🆔', title: 'Друзья ID', run: () => account.open() }]),
   { icon: '➕', title: 'Позвать друга', run: () => document.querySelector('.invite').click() },
   { icon: '🛠', title: 'Режим разраба', run: () => dev.toggle() },
   { icon: '❓', title: 'Помощь и поддержка', help: true },
