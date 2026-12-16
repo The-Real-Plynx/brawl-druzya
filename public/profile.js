@@ -49,18 +49,26 @@ let tab = 'me';
 let toast = null;
 
 // редактор ника и аватарки; save(name, avatar) → Promise<сообщение или ''>
-function editor(box, { name, avatar, title, saveText, save }) {
+// tag: показать поле тега (только разработчикам); save получает третьим аргументом тег без #
+function editor(box, { name, avatar, tag, title, saveText, save }) {
   let cur = parseAvatar(avatar);
   box.innerHTML = `
     <div class="pf-head"><span class="pf-av"></span><div><div class="pf-nm"></div>${title || ''}</div></div>
     <label class="pf-lbl">Ник</label>
     <input class="pf-name" maxlength="16" placeholder="Игрок" autocomplete="off">
+    ${tag != null ? `<label class="pf-lbl">Тег</label><div class="pf-tagrow"><span>#</span><input class="pf-tag" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+      <p class="itext small pf-taghint">Латинские буквы и цифры, от 3 до 12. Пусто = тег по номеру.</p>` : ''}
     <label class="pf-lbl">Цвет</label><div class="pf-colors"></div>
     <label class="pf-lbl">Аватарка</label><div class="pf-icons"></div>
     <p class="acc-err" hidden></p>
     <button class="savebtn pf-save">${saveText || 'Сохранить'}</button>`;
   const q = (s) => box.querySelector(s);
   const inp = q('.pf-name');
+  const tagInp = q('.pf-tag');
+  if (tagInp) {
+    tagInp.value = String(tag).replace(/^#/, '');
+    tagInp.oninput = () => { tagInp.value = tagInp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); };
+  }
   inp.value = name === 'Игрок' ? '' : name;
   const draw = () => {
     const nm = inp.value.trim() || 'Игрок';
@@ -82,7 +90,7 @@ function editor(box, { name, avatar, title, saveText, save }) {
     const err = q('.acc-err'); err.hidden = true;
     const btn = q('.pf-save'); btn.disabled = true;
     try {
-      const msg = await save(inp.value.trim().slice(0, 16) || 'Игрок', cleanAvatar(`${cur.color}:${cur.icon}`));
+      const msg = await save(inp.value.trim().slice(0, 16) || 'Игрок', cleanAvatar(`${cur.color}:${cur.icon}`), tagInp?.value);
       if (msg) { err.textContent = msg; err.hidden = false; err.classList.add('ok'); }
     } catch (e) { err.textContent = e.message; err.hidden = false; err.classList.remove('ok'); }
     btn.disabled = false;
@@ -121,8 +129,16 @@ function render() {
 
   editor(box, {
     name: profile.name, avatar: profile.avatar,
+    tag: isDevRole(role) ? me.tag : undefined,
     title: role ? `<div class="pf-role">${badgeHtml(role)} ${ROLES[role].name}</div>` : '',
-    save: async (name, avatar) => { profile.name = name; profile.avatar = avatar; lobby.refresh(); close(); return ''; },
+    save: async (name, avatar, tag) => {
+      if (isDevRole(role) && '#' + (tag || '') !== me.tag) {
+        // свой тег меняет сервер; ник и аватарку заодно
+        const r = await authed('POST', '/api/player', { id: me.id, name, avatar, tag: tag || '' });
+        me.tag = r.player.tag;
+      }
+      profile.name = name; profile.avatar = avatar; lobby.refresh(); close(); return '';
+    },
   });
   if (account.available && !me) {
     const p = document.createElement('p');
@@ -184,17 +200,17 @@ function renderPlayer(box, p) {
     if (p.role === 'ok' || (owner && p.role === 'dev')) act('Снять роль', 'off', () => setRole(null, `Снять с ${name} роль «${ROLES[p.role].name}»?`));
   }
   if (owner || (!self && p.role !== 'owner')) {
-    act(owner ? '✏️ Изменить ник и аватарку' : '✏️ Попросить поменять ник и аватарку', 'edit', () => {
+    act(owner ? '✏️ Изменить ник, аватарку и тег' : '✏️ Попросить поменять ник, аватарку или тег', 'edit', () => {
       box.innerHTML = '<button class="pf-back">‹ Назад</button><div class="pf-ed"></div>';
       box.querySelector('.pf-back').onclick = () => renderPlayer(box, p);
       editor(box.querySelector('.pf-ed'), {
-        name: p.name, avatar: p.avatar,
+        name: p.name, avatar: p.avatar, tag: p.tag,
         title: owner ? '' : '<div class="pf-role">Изменения применятся, когда их одобрит главный разработчик</div>',
         saveText: owner ? 'Сохранить' : 'Отправить главному разработчику',
-        save: async (nm, av) => {
-          const r = await authed('POST', '/api/player', { id: p.id, name: nm, avatar: av });
+        save: async (nm, av, tg) => {
+          const r = await authed('POST', '/api/player', { id: p.id, name: nm, avatar: av, tag: tg || '' });
           if (r.pending) return 'Запрос отправлен. Главный разработчик решит.';
-          if (self) { profile.name = r.player.name; profile.avatar = r.player.avatar; lobby.refresh(); }
+          if (self) { profile.name = r.player.name; profile.avatar = r.player.avatar; account.user.tag = r.player.tag; lobby.refresh(); }
           renderPlayer(box, r.player); flash('Готово');
           return '';
         },
@@ -220,6 +236,7 @@ async function renderRequests(box) {
     d.className = 'pf-req';
     const changes = [];
     if (r.name !== r.target.name) changes.push(`ник <b>${esc(r.target.name)}</b> → <b>${esc(r.name)}</b>`);
+    if (r.tag && r.tag !== r.target.tag) changes.push(`тег <b>${esc(r.target.tag)}</b> → <b>${esc(r.tag)}</b>`);
     if (r.avatar !== r.target.avatar) changes.push(`аватарку ${avatarHtml(r.target.avatar, r.target.name, 'xs')} → ${avatarHtml(r.avatar, r.name, 'xs')}`);
     d.innerHTML = `<p><b>${esc(r.by.name)}</b>${badgeHtml(r.by.role)} просит поменять игроку ${esc(r.target.tag || '')}: ${changes.join(', ') || 'ничего не меняется'}</p>
       <div><button class="pf-yes">Одобрить</button><button class="pf-no">Отклонить</button></div>`;
