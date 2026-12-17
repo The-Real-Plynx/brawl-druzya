@@ -7,6 +7,7 @@ import { toon, withOutline } from './toon.js';
 import { progressChanged, account } from './account.js';
 import { paintAvatar, badgeHtml } from './profile.js';
 import { devModes, findDevMode } from './dev.js';
+import { MAPS } from '@shared/map.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -152,7 +153,8 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
     $('coins').textContent = profile.coins().toLocaleString('ru-RU');
     $('trophies').textContent = profile.totalTrophies();
     $('fsCoins').textContent = profile.coins().toLocaleString('ru-RU');
-    $('modeName').textContent = MODES[profile.mode]?.name ?? findDevMode(profile.mode)?.name ?? '';
+    $('modeName').textContent = (MODES[profile.mode]?.name ?? findDevMode(profile.mode)?.name ?? '')
+      + (profile.mode === 'knockout' && MAPS[store.get('komap')] ? ' · ' + MAPS[store.get('komap')].title : '');
   }
   if (offlineOnly && profile.mode === 'online') profile.mode = 'bots';
   refreshTop();
@@ -297,6 +299,7 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
       b.innerHTML = `<b>${m.name}</b><span>${b.disabled ? 'Появится, когда игра будет на сервере.' : m.desc}</span>`;
       b.onclick = () => { profile.mode = id; refreshTop(); close('modePanel'); };
       list.append(b);
+      if (id === 'knockout') koMapPicker(b, list); // у «Нокаута» стрелочка: выезжают карты на выбор
     }
     // свои режимы из режима разраба
     for (const m of devModes()) {
@@ -310,6 +313,39 @@ export function setupLobby(renderer, { offlineOnly, onPlay }) {
     }
     open('modePanel');
   };
+
+  // «Нокаут»: стрелочка › справа, нажал — она вниз, выезжают карты, выбираешь одну
+  const KO_MAPS = ['knockout', 'knockout2'];
+  function koMapPicker(cell, list) {
+    const maps = KO_MAPS.filter((k) => MAPS[k]);
+    if (!maps.length) return;
+    const arrow = document.createElement('i');
+    arrow.className = 'mx'; arrow.textContent = '›';
+    cell.classList.add('has-mx'); cell.append(arrow);
+    const box = document.createElement('div');
+    box.className = 'komaps';
+    const cur = maps.includes(store.get('komap')) ? store.get('komap') : maps[0];
+    for (const k of maps) {
+      const c = document.createElement('button');
+      c.className = 'komap' + (k === cur ? ' sel' : '');
+      c.append(mapPreview(MAPS[k].rows));
+      c.insertAdjacentHTML('beforeend', `<b>${MAPS[k].title || k}</b>`);
+      c.onclick = () => { store.set('komap', k); profile.mode = 'knockout'; refreshTop(); close('modePanel'); };
+      box.append(c);
+    }
+    arrow.onclick = (e) => { e.stopPropagation(); const on = !box.classList.contains('open'); box.classList.toggle('open', on); arrow.classList.toggle('open', on); };
+    list.append(box);
+  }
+  // маленькая картинка карты: клетки разного цвета
+  function mapPreview(rows) {
+    const cv = document.createElement('canvas'), s = 4;
+    cv.width = rows[0].length * s; cv.height = rows.length * s;
+    const g = cv.getContext('2d');
+    const C = { '#': '#a86ec8', o: '#4a2a9a', x: '#c94a70', k: '#c94a70', '*': '#2f9e3a', '~': '#16b3c6', S: '#ffd84d' };
+    g.fillStyle = '#3c2560'; g.fillRect(0, 0, cv.width, cv.height);
+    rows.forEach((r, j) => [...r].forEach((ch, i) => { if (C[ch]) { g.fillStyle = C[ch]; g.fillRect(i * s, j * s, s, s); } }));
+    return cv;
+  }
 
   // приглашение друга
   const openInvite = () => {

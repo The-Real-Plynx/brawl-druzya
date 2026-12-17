@@ -722,7 +722,8 @@ function start({ name, fighter, mode, gadget }) {
   if (own || showdown || knockout) { mode = 'bots'; gameMode = mode; matchStart = performance.now(); }
   if (devMap) registerMap('dev', devMap.rows, devMap.theme);
   const koMaps = ['knockout', 'knockout2'].filter((k) => MAPS[k]); // карты Ивана для «Нокаута», каждый бой — случайная
-  const koMap = knockout && koMaps.length ? koMaps[Math.floor(Math.random() * koMaps.length)] : null;
+  let koPick = null; try { koPick = JSON.parse(localStorage.getItem('bd_komap')); } catch {} // карта, выбранная в меню режимов
+  const koMap = !knockout || !koMaps.length ? null : koMaps.includes(koPick) ? koPick : koMaps[Math.floor(Math.random() * koMaps.length)];
   mapTitle = mode === 'training' ? 'Тренировочная пещера' : devMap ? devMap.name : showdown ? 'Карта Ивана' : koMap ? MAPS[koMap].title || 'Карта Ивана' : 'Арена';
   setMap(mode === 'training' ? 'cave' : devMap ? 'dev' : showdown ? 'ivan60' : koMap || 'arena');
   if (knockout) koHud();
