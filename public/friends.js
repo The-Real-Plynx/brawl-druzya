@@ -35,11 +35,12 @@ export function setupFriends({ onPlay }) {
   toast.id = 'inviteToast'; toast.hidden = true;
   document.body.append(toast);
 
+  document.querySelectorAll('.invite').forEach((b) => b.addEventListener('click', () => setTimeout(renderInvite, 0)));
   poll();
   return { open };
 }
 
-function open() { msg = ''; removing = null; panel.hidden = false; render(); poll(); }
+function open() { msg = ''; removing = null; tab = state.incoming.length ? 'requests' : tab; panel.hidden = false; render(); poll(); }
 function close() { panel.hidden = true; }
 
 // ---------- опрос сервера ----------
@@ -53,6 +54,7 @@ async function poll() {
       state = s;
       handleAnswers(s.answers || []);
       if (!panel.hidden) render();
+      renderInvite();
       showInvite();
     } catch {}
   } else state = { friends: [], incoming: [], outgoing: [], invites: [] };
@@ -100,7 +102,18 @@ function showInvite() {
 }
 function hideToast() { toast.hidden = true; shownInvite = null; }
 
-// ---------- окно «Друзья» ----------
+// ---------- окно «Друзья»: вкладки Друзья / Запросы / Найти ----------
+let tab = 'list';
+let found = null; // { player, rel } — найденный по тегу игрок
+const row = (f, st, btns) => `<div class="pf-row fr-row" data-id="${f.id}">${avatarHtml(f.avatar, f.name, 'sm')}
+  <span class="pf-rn"><span class="fr-nm">${esc(f.name)}${badgeHtml(f.role)}</span><span class="fr-st">${st}</span></span>${btns}</div>`;
+const status = (f) => (f.battle ? '<i class="dot bat"></i>в бою' : f.online ? '<i class="dot on"></i>в сети' : '<i class="dot"></i>не в сети');
+const callBtn = (f) => {
+  if (!f.online || f.battle) return '';
+  const wait = waiting?.id === f.id;
+  return `<button class="fr-btn call" data-call="${f.id}" ${wait ? 'disabled' : ''}>${wait ? 'Ждём…' : 'Позвать'}</button>`;
+};
+
 function render() {
   if (!account.user) {
     body.innerHTML = `<p class="itext">Чтобы добавлять друзей, войди в Друзья ID.</p>
@@ -108,59 +121,109 @@ function render() {
     body.querySelector('.fr-login').onclick = () => { close(); account.open(); };
     return;
   }
-  const me = account.user;
-  const row = (f, right) => `<div class="pf-row fr-row" data-id="${f.id}">${avatarHtml(f.avatar, f.name, 'sm')}
-    <span class="pf-rn"><span class="fr-nm">${esc(f.name)}${badgeHtml(f.role)}</span><span class="fr-st">${right.st}</span></span>${right.btns}</div>`;
-  const friends = state.friends.map((f) => {
-    const wait = waiting?.id === f.id;
-    const st = f.battle ? '<i class="dot bat"></i>в бою' : f.online ? '<i class="dot on"></i>в сети' : '<i class="dot"></i>не в сети';
-    const call = f.online && !f.battle
-      ? `<button class="fr-btn call" data-call="${f.id}" ${wait ? 'disabled' : ''}>${wait ? 'Ждём…' : 'Позвать'}</button>` : '';
+  const nReq = state.incoming.length;
+  const tabs = [['list', `Друзья · ${state.friends.length}`], ['requests', `Запросы${nReq ? ` <b class="fr-n">${nReq}</b>` : ''}`], ['find', 'Найти']];
+  body.innerHTML = `<div class="fr-tabs">${tabs.map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    ${msg ? `<p class="fr-msg">${esc(msg)}</p>` : ''}<div class="fr-pane"></div>`;
+  body.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; msg = ''; removing = null; render(); }));
+  const pane = body.querySelector('.fr-pane');
+  if (tab === 'requests') renderRequests(pane);
+  else if (tab === 'find') renderFind(pane);
+  else renderList(pane);
+  bindCalls(body);
+}
+
+function renderList(pane) {
+  const list = state.friends.map((f) => {
     const del = `<button class="fr-btn del ${removing === f.id ? 'sure' : ''}" data-del="${f.id}" title="Убрать из друзей">${removing === f.id ? 'Убрать?' : '✕'}</button>`;
-    return row(f, { st: `${st} · ${esc(f.tag)}`, btns: call + del });
+    return row(f, `${status(f)} · ${esc(f.tag)}`, callBtn(f) + del);
   }).join('');
-  const incoming = state.incoming.map((f) => row(f, { st: esc(f.tag),
-    btns: `<button class="fr-btn yes" data-yes="${f.id}">Принять</button><button class="fr-btn del" data-no="${f.id}">✕</button>` })).join('');
-  const outgoing = state.outgoing.map((f) => row(f, { st: 'ждём ответа · ' + esc(f.tag),
-    btns: `<button class="fr-btn del" data-cancel="${f.id}" title="Отменить заявку">✕</button>` })).join('');
-
-  body.innerHTML = `
-    <div class="fr-me">Твой тег: <b>${esc(me.tag || '')}</b><button class="fr-copy" title="Скопировать">⧉</button><span class="fr-hint">скажи его другу</span></div>
-    <form class="fr-add" novalidate><input class="fr-tag" placeholder="Тег друга" autocomplete="off" autocapitalize="characters"><button class="fr-btn yes" type="submit">Добавить</button></form>
-    ${msg ? `<p class="fr-msg">${esc(msg)}</p>` : ''}
-    ${incoming ? `<p class="pf-lbl">Хотят дружить</p><div class="fr-list">${incoming}</div>` : ''}
-    <p class="pf-lbl">Друзья · ${state.friends.length}</p>
-    <div class="fr-list">${friends || '<p class="itext small">Пока никого. Добавь друга по его тегу, он увидит заявку у себя в «Друзьях».</p>'}</div>
-    ${outgoing ? `<p class="pf-lbl">Отправленные заявки</p><div class="fr-list">${outgoing}</div>` : ''}
-    <p class="itext small">«Позвать» есть у друзей, которые сейчас в меню игры. Когда друг согласится, вы оба попадёте в «Схватку онлайн».</p>`;
-
-  const inp = body.querySelector('.fr-tag');
-  inp.value = render.typed || '';
-  inp.oninput = () => { render.typed = inp.value; };
-  body.querySelector('.fr-copy').onclick = (e) => { navigator.clipboard?.writeText(me.tag).then(() => { e.target.textContent = '✓'; }).catch(() => {}); };
-  body.querySelector('.fr-add').onsubmit = (e) => {
-    e.preventDefault();
-    if (!inp.value.trim()) return;
-    act('/api/friends/add', { tag: inp.value }, () => { render.typed = ''; });
-  };
-  body.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => act('/api/friends/answer', { id: +b.dataset.yes, accept: true })));
-  body.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => act('/api/friends/answer', { id: +b.dataset.no, accept: false })));
-  body.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => act('/api/friends/remove', { id: +b.dataset.cancel })));
-  body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
+  pane.innerHTML = `<div class="fr-list">${list || '<p class="itext small">Пока никого. Открой вкладку «Найти», введи тег друга и добавь его.</p>'}</div>
+    <p class="itext small">«Позвать» есть у друзей, которые сейчас в меню игры. Звать можно и плюсиками «Пригласить» в меню.</p>`;
+  pane.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
     const id = +b.dataset.del;
     if (removing !== id) { removing = id; render(); return; }
     removing = null;
     act('/api/friends/remove', { id });
   }));
-  body.querySelectorAll('[data-call]').forEach((b) => (b.onclick = async () => {
+}
+
+function renderRequests(pane) {
+  const inc = state.incoming.map((f) => row(f, esc(f.tag),
+    `<button class="fr-btn yes" data-yes="${f.id}">Принять</button><button class="fr-btn del" data-no="${f.id}" title="Отклонить">✕</button>`)).join('');
+  const out = state.outgoing.map((f) => row(f, 'ждём ответа · ' + esc(f.tag),
+    `<button class="fr-btn del" data-cancel="${f.id}" title="Отменить заявку">✕</button>`)).join('');
+  pane.innerHTML = `<p class="pf-lbl">Хотят с тобой дружить</p>
+    <div class="fr-list">${inc || '<p class="itext small">Новых запросов нет</p>'}</div>
+    ${out ? `<p class="pf-lbl">Ты отправил</p><div class="fr-list">${out}</div>` : ''}`;
+  pane.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => act('/api/friends/answer', { id: +b.dataset.yes, accept: true })));
+  pane.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => act('/api/friends/answer', { id: +b.dataset.no, accept: false })));
+  pane.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => act('/api/friends/remove', { id: +b.dataset.cancel })));
+}
+
+function renderFind(pane) {
+  const me = account.user;
+  pane.innerHTML = `<form class="fr-add" novalidate><input class="fr-tag" placeholder="Тег игрока" autocomplete="off" autocapitalize="characters"><button class="fr-btn yes" type="submit">Найти</button></form>
+    <div class="fr-found"></div>
+    <div class="fr-me">Твой тег: <b>${esc(me.tag || '')}</b><button class="fr-copy" title="Скопировать">⧉</button><span class="fr-hint">скажи его другу</span></div>`;
+  const inp = pane.querySelector('.fr-tag');
+  inp.value = renderFind.typed || '';
+  inp.oninput = () => { renderFind.typed = inp.value; };
+  pane.querySelector('.fr-copy').onclick = (e) => { navigator.clipboard?.writeText(me.tag).then(() => { e.target.textContent = '✓'; }).catch(() => {}); };
+  pane.querySelector('.fr-add').onsubmit = async (e) => {
+    e.preventDefault();
+    if (!inp.value.trim()) return;
+    msg = '';
+    try { found = await authed('GET', '/api/friends/find?tag=' + encodeURIComponent(inp.value.trim())); }
+    catch (ex) { found = null; msg = ex.message; }
+    render();
+  };
+  // профиль найденного игрока
+  const box = pane.querySelector('.fr-found');
+  if (!found) { setTimeout(() => inp.focus({ preventScroll: true }), 50); return; }
+  const p = found.player;
+  const fr = state.friends.find((f) => f.id === p.id);
+  const rel = fr ? 'friend' : state.outgoing.some((f) => f.id === p.id) ? 'sent' : state.incoming.some((f) => f.id === p.id) ? 'incoming' : found.rel === 'self' ? 'self' : null;
+  const btn = {
+    self: '<p class="itext small">Это ты 🙂</p>',
+    friend: `<p class="fr-ok">Вы уже друзья</p>${fr ? callBtn(fr) : ''}`,
+    sent: '<p class="fr-ok">Запрос отправлен, ждём ответа</p>',
+    incoming: `<button class="pf-act ok fr-big" data-yes="${p.id}">Принять запрос в друзья</button>`,
+  }[rel] || `<button class="pf-act ok fr-big" data-add>➕ Добавить в друзья</button>`;
+  box.innerHTML = `<div class="fr-card">${avatarHtml(p.avatar, p.name)}<div><div class="pf-nm">${esc(p.name)}${badgeHtml(p.role)}</div><div class="pf-role">${esc(p.tag)}</div></div></div>
+    <div class="fr-cardbtns">${btn}</div>`;
+  box.querySelector('[data-add]')?.addEventListener('click', () => act('/api/friends/add', { tag: p.tag }));
+  box.querySelector('[data-yes]')?.addEventListener('click', () => act('/api/friends/answer', { id: p.id, accept: true }));
+}
+
+function bindCalls(root) {
+  root.querySelectorAll('[data-call]').forEach((b) => (b.onclick = async () => {
     const f = state.friends.find((x) => x.id === +b.dataset.call);
+    if (!f) return;
     try {
       await authed('POST', '/api/invite', { id: f.id });
       waiting = { id: f.id, name: f.name, t: Date.now() };
       msg = `Позвали ${f.name}. Ждём ответа…`;
     } catch (ex) { msg = ex.message; }
-    render();
+    render(); renderInvite();
   }));
+}
+
+// ---------- плюсики «Пригласить» в меню: друзья в сети + ссылка ----------
+function renderInvite() {
+  const box = $('inviteFriends');
+  if (!box || $('invitePanel').hidden) return;
+  if (!account.user) {
+    box.innerHTML = '<p class="itext">Войди в Друзья ID, и здесь появятся твои друзья, чтобы звать их в бой.</p>';
+    return;
+  }
+  const on = state.friends.filter((f) => f.online);
+  box.innerHTML = `<p class="itext">${on.length ? 'Друзья в сети:' : 'Сейчас никого из друзей нет в сети.'}</p>
+    ${on.length ? `<div class="fr-list">${on.map((f) => row(f, status(f), callBtn(f))).join('')}</div>` : ''}
+    ${msg && waiting ? `<p class="fr-msg">${esc(msg)}</p>` : ''}
+    <button class="fr-link">👥 Все друзья и запросы</button>`;
+  box.querySelector('.fr-link').onclick = () => { $('invitePanel').hidden = true; tab = 'list'; open(); };
+  bindCalls(box);
 }
 
 async function act(url, data, done) {
@@ -171,5 +234,6 @@ async function act(url, data, done) {
     done?.();
   } catch (ex) { msg = ex.message; }
   render();
+  renderInvite();
   updateBadge();
 }

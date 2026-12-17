@@ -302,6 +302,13 @@ export async function createAccounts() {
       seen.set(user.id, { t: Date.now(), battle: query.get('s') === 'battle' });
       return friendState(user);
     },
+    'GET /api/friends/find': async ({ user, query }) => {
+      const t = await findTag(query.get('tag') || '');
+      if (!t) throw new HttpError(404, 'Игрока с таким тегом нет. Проверь тег');
+      const f = t.id === user.id ? null : await friendRow(user, t.id);
+      const rel = t.id === user.id ? 'self' : !f ? null : f.accepted ? 'friend' : f.by === user.id ? 'sent' : 'incoming';
+      return { player: card(t), rel };
+    },
     'POST /api/friends/add': async ({ user, body }) => {
       const t = await findTag(body.tag || '');
       if (!t) throw new HttpError(404, 'Игрока с таким тегом нет. Проверь тег');
@@ -500,7 +507,7 @@ export async function createAccounts() {
     },
   };
   const needUser = new Set(['GET /api/me', 'POST /api/progress', 'GET /api/players', 'POST /api/role', 'POST /api/player',
-    'GET /api/requests', 'POST /api/requests/answer', 'GET /api/friends', 'POST /api/friends/add', 'POST /api/friends/answer',
+    'GET /api/requests', 'POST /api/requests/answer', 'GET /api/friends', 'GET /api/friends/find', 'POST /api/friends/add', 'POST /api/friends/answer',
     'POST /api/friends/remove', 'POST /api/invite', 'POST /api/invite/answer']);
 
   // роль по токену — для значка над бойцом в онлайн-бою
