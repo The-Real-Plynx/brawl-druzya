@@ -765,7 +765,7 @@ body.dev-tablet .invite .plus { width: 96px; height: 96px; font-size: 56px; }
 body.dev-tablet .sheetbox { zoom: 1.15; }
 
 /* «Нокаут»: счёт раундов, свои и чужие */
-#koScore { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 12px; padding: 6px 14px; border-radius: 14px; background: rgba(20, 16, 40, .78); font: 900 18px/1 'Rubik', sans-serif; color: #fff; pointer-events: none; }
+#koScore { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 12px; padding: 6px 14px; border-radius: 14px; background: rgba(20, 16, 40, .78); font: 900 18px/1 'Rubik', sans-serif; color: #fff; pointer-events: none; }
 #koScore[hidden] { display: none; }
 #koScore span { display: flex; gap: 5px; }
 #koScore i { width: 16px; height: 16px; border-radius: 50%; border: 3px solid currentColor; opacity: .55; }
