@@ -687,3 +687,42 @@ body.res-on #labels, body.res-on #hud > *:not(#results) { display: none !importa
 
 /* закрытый гаджет (до полной прокачки) */
 .gchip.locked { opacity: 0.55; filter: grayscale(0.6); }
+
+/* ---------- «С какого ты устройства?» и планшет ---------- */
+#devicePick { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(15,10,45,.75); }
+#devicePick .dp-box { width: min(620px, 100%); background: linear-gradient(#3f7cf0, #2a4fc2); border: 5px solid var(--ink); border-radius: 22px; padding: 18px; box-shadow: 0 8px 0 var(--ink); text-align: center; }
+#devicePick h2 { margin: 0 0 14px; font: 900 30px 'Rubik', sans-serif; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); }
+#devicePick .dp-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#devicePick button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 6px 12px; border-radius: 18px; border: 4px solid var(--ink); background: rgba(20,14,60,.5); color: #fff; box-shadow: 0 5px 0 var(--ink); cursor: pointer; transition: transform .1s; }
+#devicePick button:hover { transform: translateY(-3px); background: rgba(20,14,60,.7); }
+#devicePick button.guess { background: linear-gradient(#ffe25c, #ffc21a); color: var(--ink); }
+#devicePick svg { width: 72px; height: 72px; }
+#devicePick b { font: 900 20px 'Rubik', sans-serif; }
+#devicePick small { font: 700 13px 'Rubik', sans-serif; opacity: .85; }
+#devicePick i { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 900 12px 'Rubik', sans-serif; font-style: normal; background: #ff4d5e; color: #fff; border: 3px solid var(--ink); border-radius: 10px; padding: 1px 8px; }
+#devicePick p { margin: 14px 0 0; color: #dfe9ff; font: 700 14px 'Rubik', sans-serif; }
+@media (max-width: 460px) { #devicePick svg { width: 52px; height: 52px; } #devicePick b { font-size: 16px; } #devicePick h2 { font-size: 24px; } }
+#stC button { font-size: 12px; }
+body.tablet #ult, body.tablet .gadget { zoom: 1.2; }
+/* вид под устройство */
+#rotateHint { display: none; }
+@media (orientation: portrait) {
+  body.dev-phone:not(.picking) #rotateHint { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #3f7cf0, #1d2f8c); color: #fff; }
+}
+#rotateHint b { font: 900 28px 'Rubik', sans-serif; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); }
+#rotateHint small { font: 700 16px 'Rubik', sans-serif; color: #dfe9ff; }
+#rotateHint .rh-ico { position: relative; width: 120px; height: 120px; }
+#rotateHint .rh-ico svg { width: 100%; height: 100%; animation: rh-turn 2.2s ease-in-out infinite; }
+#rotateHint .rh-ico span { position: absolute; right: -14px; top: -8px; font: 900 44px 'Rubik', sans-serif; color: #ffe25c; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+@keyframes rh-turn { 0%, 20% { transform: rotate(0); } 50%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+@media (prefers-reduced-motion: reduce) { #rotateHint .rh-ico svg { animation: none; transform: rotate(-90deg); } }
+/* планшет: меню и кнопки крупнее */
+body.dev-tablet #lobby .topbar, body.dev-tablet #lobby .side, body.dev-tablet #lobby .playzone,
+body.dev-tablet #lobby .finfo, body.dev-tablet #lobby .brand, body.dev-tablet .menubtn { zoom: 1.3; }
+body.dev-tablet .invite .plus { width: 96px; height: 96px; font-size: 56px; }
+@media (orientation: portrait) {
+  body.dev-tablet #lobby .brand { top: 92px; }
+  body.dev-tablet .inv-l { left: 30%; top: 40%; } body.dev-tablet .inv-r { top: 42%; }
+}
+body.dev-tablet .sheetbox { zoom: 1.15; }

@@ -3,7 +3,13 @@
 // Потянул правый стик и отпустил — выстрел туда. Просто тапнул справа — выстрел в ближайшего врага.
 let R = 60, DEAD = 14; // радиус стика и мёртвая зона, px
 // размер стиков из настроек: k = 1 — обычный
-export function setStickSize(k) { R = 60 * k; DEAD = 14 * k; document.documentElement.style.setProperty('--sk', k); }
+// на планшете экран больше — стики крупнее
+let baseK = 1;
+export function setStickSize(k) {
+  baseK = k;
+  const kk = k * (document.body.classList.contains('tablet') ? 1.3 : 1);
+  R = 60 * kk; DEAD = 14 * kk; document.documentElement.style.setProperty('--sk', kk);
+}
 let mode = 'auto', applyMode = null;
 export function setControlMode(m) { mode = m; applyMode?.(m); }
 export function setStickAlpha(a) { document.documentElement.style.setProperty('--sa', a); }
@@ -22,10 +28,12 @@ export function setupTouch(canvas, { onFire, onStart, container = document.body 
   // на телефоне стики видны сразу, на компьютере — только после касания
   const show = (on) => { st.used = on; ui.hidden = !on; document.body.classList.toggle('touchmode', on); };
   if (matchMedia('(pointer: coarse)').matches) show(true);
-  // режим управления из настроек: auto | pc | phone
+  // режим управления из настроек: auto | pc | tablet | phone
   applyMode = (m) => {
     mode = m;
-    if (m === 'phone') show(true);
+    document.body.classList.toggle('tablet', m === 'tablet');
+    setStickSize(baseK);
+    if (m === 'phone' || m === 'tablet') show(true);
     else if (m === 'pc') show(false);
     else show(matchMedia('(pointer: coarse)').matches);
   };
