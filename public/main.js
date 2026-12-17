@@ -681,11 +681,13 @@ function localSocket(onmsg, mode) {
 }
 
 let myGadget = null; // индекс взятого в бой гаджета или null
+const SHOWDOWN = { bots: 9, respawn: false }; // правила «Столкновения»
 function start({ name, fighter, mode, gadget }) {
   if (start.done) return; start.done = true;
   chosen = fighter;
   const own = findDevMode(mode); // свой режим из режима разраба
-  rules = own ? normalizeRules(own.rules) : null;
+  const showdown = mode === 'showdown'; // «Столкновение»: выбывание на Карте Ивана
+  rules = own ? normalizeRules(own.rules) : showdown ? normalizeRules(SHOWDOWN) : null;
   myGadget = FIGHTERS[fighter].gadgets?.[gadget] && rules?.gadgets !== false ? gadget : null;
   sfx.unlock();
   $('lobby').hidden = true;
@@ -695,10 +697,10 @@ function start({ name, fighter, mode, gadget }) {
   gameMode = mode;
   // свой режим из режима разраба: бой с ботами на случайной карте режима
   const devMap = own ? pickDevMap(mode) : null;
-  if (own) { mode = 'bots'; gameMode = mode; matchStart = performance.now(); }
+  if (own || showdown) { mode = 'bots'; gameMode = mode; matchStart = performance.now(); }
   if (devMap) registerMap('dev', devMap.rows, devMap.theme);
-  mapTitle = mode === 'training' ? 'Тренировочная пещера' : devMap ? devMap.name : 'Арена';
-  setMap(mode === 'training' ? 'cave' : devMap ? 'dev' : 'arena');
+  mapTitle = mode === 'training' ? 'Тренировочная пещера' : devMap ? devMap.name : showdown ? 'Карта Ивана' : 'Арена';
+  setMap(mode === 'training' ? 'cave' : devMap ? 'dev' : showdown ? 'ivan60' : 'arena');
   arena = buildArena();
   arena.bushMat.transparent = true;
   buildBoxes();
@@ -1085,7 +1087,7 @@ async function beginMatch(o) {
   if (o.mode === 'online') { start(o); return; } // онлайн: настоящее подключение, без заставок
   // 1. поиск игроков (с ботами — быстро «находим» их)
   const own = findDevMode(o.mode);
-  const total = o.mode === 'training' ? 1 : 1 + (own ? normalizeRules(own.rules).bots : 4);
+  const total = o.mode === 'training' ? 1 : 1 + (own ? normalizeRules(own.rules).bots : o.mode === 'showdown' ? SHOWDOWN.bots : 4);
   const modeName = $('modeName').textContent;
   pre.className = 'pm-search';
   pre.innerHTML = `<div class="pm-box"><div class="pm-mode"></div><div class="pm-title">ИЩЕМ ИГРОКОВ</div>
