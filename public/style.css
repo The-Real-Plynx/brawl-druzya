@@ -704,3 +704,25 @@ body.res-on #labels, body.res-on #hud > *:not(#results) { display: none !importa
 @media (max-width: 460px) { #devicePick svg { width: 52px; height: 52px; } #devicePick b { font-size: 16px; } #devicePick h2 { font-size: 24px; } }
 #stC button { font-size: 12px; }
 body.tablet #ult, body.tablet .gadget { zoom: 1.2; }
+/* вид под устройство */
+#rotateHint { display: none; }
+@media (orientation: portrait) {
+  body.dev-phone:not(.picking) #rotateHint { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #3f7cf0, #1d2f8c); color: #fff; }
+}
+#rotateHint b { font: 900 28px 'Rubik', sans-serif; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); }
+#rotateHint small { font: 700 16px 'Rubik', sans-serif; color: #dfe9ff; }
+#rotateHint .rh-ico { position: relative; width: 120px; height: 120px; }
+#rotateHint .rh-ico svg { width: 100%; height: 100%; animation: rh-turn 2.2s ease-in-out infinite; }
+#rotateHint .rh-ico span { position: absolute; right: -14px; top: -8px; font: 900 44px 'Rubik', sans-serif; color: #ffe25c; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+@keyframes rh-turn { 0%, 20% { transform: rotate(0); } 50%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+@media (prefers-reduced-motion: reduce) { #rotateHint .rh-ico svg { animation: none; transform: rotate(-90deg); } }
+/* планшет: меню и кнопки крупнее */
+body.dev-tablet #lobby .topbar, body.dev-tablet #lobby .side, body.dev-tablet #lobby .playzone,
+body.dev-tablet #lobby .finfo, body.dev-tablet #lobby .brand, body.dev-tablet .menubtn { zoom: 1.3; }
+body.dev-tablet .invite .plus { width: 96px; height: 96px; font-size: 56px; }
+@media (orientation: portrait) {
+  body.dev-tablet #lobby .brand { top: 92px; }
+  body.dev-tablet .inv-l { left: 30%; top: 40%; } body.dev-tablet .inv-r { top: 42%; }
+}
+body.dev-tablet .sheetbox { zoom: 1.15; }

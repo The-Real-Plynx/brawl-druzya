@@ -26,8 +26,25 @@ const ICONS = {
   tablet: '<svg viewBox="0 0 64 64"><rect x="8" y="10" width="48" height="44" rx="6" fill="#b48cff" stroke="#1c1838" stroke-width="4"/><rect x="13" y="15" width="38" height="31" rx="2" fill="#7a4ee8"/><circle cx="32" cy="50" r="2.4" fill="#1c1838"/></svg>',
   pc: '<svg viewBox="0 0 64 64"><rect x="10" y="12" width="44" height="30" rx="4" fill="#ffd23f" stroke="#1c1838" stroke-width="4"/><rect x="15" y="17" width="34" height="20" rx="2" fill="#ff9d2e"/><path d="M4 46h56l-5 8H9z" fill="#ffd23f" stroke="#1c1838" stroke-width="4" stroke-linejoin="round"/></svg>',
 };
-const DEVICES = [['phone', 'Телефон', 'Стики на экране'], ['tablet', 'Планшет', 'Стики побольше'], ['pc', 'Компьютер', 'Клавиши и мышь']];
+const DEVICES = [['phone', 'Телефон', 'Меню под маленький экран'], ['tablet', 'Планшет', 'Крупное меню и кнопки'], ['pc', 'Компьютер', 'Клавиши и мышь']];
+
+// вид игры под устройство: класс на <body> (dev-phone, dev-tablet, dev-pc).
+// Телефон боком — компактное меню, стоя — просьба повернуть; планшет — всё крупнее.
+let rotateEl = null;
+function applyDevice() {
+  const dev = settings.controls === 'auto' ? GUESS : settings.controls;
+  for (const d of ['phone', 'tablet', 'pc']) document.body.classList.toggle('dev-' + d, dev === d);
+  if (dev === 'phone' && !rotateEl) {
+    rotateEl = document.createElement('div');
+    rotateEl.id = 'rotateHint';
+    rotateEl.innerHTML = `<div class="rh-ico">${ICONS.phone}<span>↻</span></div><b>Поверни телефон боком</b><small>Так видно всю арену</small>`;
+    document.body.append(rotateEl);
+  }
+}
+subs.push(applyDevice);
+applyDevice();
 export function askDevice(onDone) {
+  document.body.classList.add('picking');
   const d = document.createElement('div');
   d.id = 'devicePick';
   d.innerHTML = `<div class="dp-box"><h2>С какого ты устройства?</h2>
@@ -36,7 +53,7 @@ export function askDevice(onDone) {
   document.body.append(d);
   d.querySelectorAll('[data-d]').forEach((b) => (b.onclick = () => {
     set('controls', b.dataset.d); set('deviceAsked', true);
-    d.remove(); onDone?.(b.dataset.d);
+    d.remove(); document.body.classList.remove('picking'); onDone?.(b.dataset.d);
   }));
 }
 const QUALITY = [['low', 'Низкое'], ['mid', 'Среднее'], ['high', 'Высокое']];
