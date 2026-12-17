@@ -687,3 +687,20 @@ body.res-on #labels, body.res-on #hud > *:not(#results) { display: none !importa
 
 /* закрытый гаджет (до полной прокачки) */
 .gchip.locked { opacity: 0.55; filter: grayscale(0.6); }
+
+/* ---------- «С какого ты устройства?» и планшет ---------- */
+#devicePick { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(15,10,45,.75); }
+#devicePick .dp-box { width: min(620px, 100%); background: linear-gradient(#3f7cf0, #2a4fc2); border: 5px solid var(--ink); border-radius: 22px; padding: 18px; box-shadow: 0 8px 0 var(--ink); text-align: center; }
+#devicePick h2 { margin: 0 0 14px; font: 900 30px 'Rubik', sans-serif; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); }
+#devicePick .dp-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#devicePick button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 6px 12px; border-radius: 18px; border: 4px solid var(--ink); background: rgba(20,14,60,.5); color: #fff; box-shadow: 0 5px 0 var(--ink); cursor: pointer; transition: transform .1s; }
+#devicePick button:hover { transform: translateY(-3px); background: rgba(20,14,60,.7); }
+#devicePick button.guess { background: linear-gradient(#ffe25c, #ffc21a); color: var(--ink); }
+#devicePick svg { width: 72px; height: 72px; }
+#devicePick b { font: 900 20px 'Rubik', sans-serif; }
+#devicePick small { font: 700 13px 'Rubik', sans-serif; opacity: .85; }
+#devicePick i { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 900 12px 'Rubik', sans-serif; font-style: normal; background: #ff4d5e; color: #fff; border: 3px solid var(--ink); border-radius: 10px; padding: 1px 8px; }
+#devicePick p { margin: 14px 0 0; color: #dfe9ff; font: 700 14px 'Rubik', sans-serif; }
+@media (max-width: 460px) { #devicePick svg { width: 52px; height: 52px; } #devicePick b { font-size: 16px; } #devicePick h2 { font-size: 24px; } }
+#stC button { font-size: 12px; }
+body.tablet #ult, body.tablet .gadget { zoom: 1.2; }
