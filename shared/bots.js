@@ -3,7 +3,7 @@ import { FIGHTERS } from './fighters.js';
 import { MAP_W, MAP_H, tileAt, blocksMove, blocksShot, moveCircle, isBush, markers } from './map.js';
 
 const BOT_NAMES = ['Кекс', 'Шмель', 'Пончик', 'Гриша', 'Буся', 'Фантик'];
-export const botName = (i) => 'Бот ' + BOT_NAMES[i % BOT_NAMES.length];
+export const botName = (i) => 'Бот ' + BOT_NAMES[i % BOT_NAMES.length] + (i >= BOT_NAMES.length ? ' ' + (Math.floor(i / BOT_NAMES.length) + 1) : ''); // имена не повторяются
 
 function clearShot(x0, z0, x1, z1) {
   const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 0.25);
