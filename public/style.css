@@ -688,6 +688,43 @@ body.res-on #labels, body.res-on #hud > *:not(#results) { display: none !importa
 /* закрытый гаджет (до полной прокачки) */
 .gchip.locked { opacity: 0.55; filter: grayscale(0.6); }
 
+/* ---------- друзья ---------- */
+.tile { position: relative; }
+.tbadge { position: absolute; top: -8px; right: -8px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; border: 3px solid var(--ink);
+  background: #ff4d5e; color: #fff; font: 900 13px/18px 'Rubik', sans-serif; text-align: center; }
+.tbadge[hidden] { display: none; }
+.fr-me { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #fff; font: 700 15px 'Rubik', sans-serif; background: rgba(20,14,60,.45); border-radius: 12px; padding: 8px 10px; margin: 0 0 10px; }
+.fr-me b { font-weight: 900; color: #ffd23f; letter-spacing: .5px; }
+.fr-copy { border: 2px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); font: 900 14px 'Rubik', sans-serif; padding: 2px 8px; cursor: pointer; }
+.fr-hint { color: #b9c8ff; font-size: 12px; font-weight: 600; }
+.fr-add { display: flex; gap: 8px; margin: 0 0 6px; }
+.fr-add .fr-tag { margin: 0; flex: 1; min-width: 0; font-size: 16px; padding: 8px 12px; }
+.fr-msg { color: #ffe25c; font: 800 14px 'Rubik', sans-serif; margin: 6px 0; text-shadow: 0 2px 0 var(--ink); }
+.fr-list { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }
+.fr-row { cursor: default; }
+.fr-row .pf-rn { flex-direction: column; align-items: flex-start; }
+.fr-nm { display: flex; align-items: center; }
+.fr-st { color: #b9c8ff; font: 600 12px 'Rubik', sans-serif; display: flex; align-items: center; gap: 4px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #7d7a99; display: inline-block; }
+.dot.on { background: #3fe06b; box-shadow: 0 0 6px #3fe06b; }
+.dot.bat { background: #ffb21a; }
+.fr-btn { flex: none; border: 3px solid var(--ink); border-radius: 10px; padding: 6px 10px; font: 900 14px 'Rubik', sans-serif; color: #fff; cursor: pointer; box-shadow: 0 3px 0 var(--ink); background: #6a6890; }
+.fr-btn.yes { background: linear-gradient(#3fd06b, #15964a); }
+.fr-btn.call { background: linear-gradient(#ffe25c, #ffb21a); color: var(--ink); }
+.fr-btn.del { background: rgba(255,77,94,.85); padding: 6px 9px; }
+.fr-btn.del.sure { background: #ff4d5e; }
+.fr-btn:disabled { opacity: .6; cursor: default; }
+#inviteToast { position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 60; pointer-events: auto;
+  width: min(380px, calc(100vw - 24px)); background: linear-gradient(#3f7cf0, #2a4fc2); border: 4px solid var(--ink); border-radius: 18px; box-shadow: 0 6px 0 var(--ink);
+  padding: 12px; color: #fff; font: 700 16px 'Rubik', sans-serif; animation: itIn .3s ease-out; }
+#inviteToast[hidden] { display: none; }
+@keyframes itIn { from { transform: translate(-50%, -30px); opacity: 0; } }
+.it-who { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+.it-who b { display: inline-flex; align-items: center; font-weight: 900; }
+.it-btns { display: flex; gap: 8px; }
+.it-btns button { flex: 1; padding: 9px; border-radius: 12px; border: 3px solid var(--ink); font: 900 17px 'Rubik', sans-serif; box-shadow: 0 4px 0 var(--ink); cursor: pointer; }
+.it-yes { background: linear-gradient(#ffe25c, #ffc21a); color: var(--ink); }
+.it-no { background: #6a6890; color: #fff; }
 /* ---------- «С какого ты устройства?» и планшет ---------- */
 #devicePick { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(15,10,45,.75); }
 #devicePick .dp-box { width: min(620px, 100%); background: linear-gradient(#3f7cf0, #2a4fc2); border: 5px solid var(--ink); border-radius: 22px; padding: 18px; box-shadow: 0 8px 0 var(--ink); text-align: center; }

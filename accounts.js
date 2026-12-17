@@ -31,7 +31,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function fileStore(file) {
   let data = { seq: 0, users: [], meta: {} };
   try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-  data.requests ||= []; data.rseq ||= 0;
+  data.requests ||= []; data.rseq ||= 0; data.friends ||= [];
   let timer = null;
   const save = () => {
     clearTimeout(timer);
@@ -59,6 +59,14 @@ function fileStore(file) {
     async addRequest(r) { data.requests = data.requests.filter((x) => !(x.by === r.by && x.target === r.target)); data.requests.push({ ...r, id: ++data.rseq, created: Date.now() }); save(); },
     async requests() { return structuredClone(data.requests); },
     async dropRequest(id) { const r = data.requests.find((x) => x.id === id); data.requests = data.requests.filter((x) => x.id !== id); save(); return r ? structuredClone(r) : null; },
+    // друзья: пара (a < b), by — кто позвал, accepted — принял ли второй
+    async friendsOf(id) { return structuredClone(data.friends.filter((f) => f.a === id || f.b === id)); },
+    async setFriend(a, b, by, accepted) {
+      const f = data.friends.find((x) => x.a === a && x.b === b);
+      if (f) Object.assign(f, { by, accepted }); else data.friends.push({ a, b, by, accepted });
+      save();
+    },
+    async dropFriend(a, b) { data.friends = data.friends.filter((x) => !(x.a === a && x.b === b)); save(); },
   };
 }
 
@@ -85,6 +93,8 @@ async function pgStore(url) {
         name text, avatar text, created timestamptz not null default now())`);
       await pool.query('alter table bd_users add column if not exists tag text unique');
       await pool.query('alter table bd_requests add column if not exists tag text');
+      await pool.query(`create table if not exists bd_friends (a int not null, b int not null, by_id int not null,
+        accepted boolean not null default false, created timestamptz not null default now(), primary key (a, b))`);
     },
     byEmail: (e) => one('select * from bd_users where email = $1', [e]),
     byGoogle: (g) => one('select * from bd_users where google_id = $1', [g]),
@@ -119,6 +129,14 @@ async function pgStore(url) {
       const r = (await pool.query('delete from bd_requests where id = $1 returning *', [id])).rows[0];
       return r && { id: r.id, by: r.by_id, target: r.target_id, name: r.name, avatar: r.avatar, tag: r.tag || null };
     },
+    async friendsOf(id) {
+      return (await pool.query('select * from bd_friends where a = $1 or b = $1', [id])).rows.map((f) => ({ a: f.a, b: f.b, by: f.by_id, accepted: f.accepted }));
+    },
+    async setFriend(a, b, by, accepted) {
+      await pool.query(`insert into bd_friends (a, b, by_id, accepted) values ($1, $2, $3, $4)
+        on conflict (a, b) do update set by_id = $3, accepted = $4`, [a, b, by, accepted]);
+    },
+    async dropFriend(a, b) { await pool.query('delete from bd_friends where a = $1 and b = $2', [a, b]); },
   };
 }
 
@@ -241,7 +259,91 @@ export async function createAccounts() {
     if (id && id !== t.id && (await db.byId(id))) throw new HttpError(409, `Тег #${tag} уже занят`);
     return tag;
   }
+  // ---------- друзья: кто в сети и приглашения в бой (в памяти сервера) ----------
+  const seen = new Map(); // id -> { t, battle }
+  const invites = new Map(); // кому -> [{ from, t }]
+  const INVITE_MS = 60e3, ONLINE_MS = 25e3, MAX_FRIENDS = 100;
+  const pair = (x, y) => (x < y ? [x, y] : [y, x]);
+  const fresh = (list) => list.filter((i) => Date.now() - i.t < INVITE_MS);
+  const answers = new Map(); // кто звал -> [{ to, accept, t }] — чтобы позвавший узнал ответ
+  async function friendState(user) {
+    const rows = await db.friendsOf(user.id);
+    const friends = [], incoming = [], outgoing = [];
+    for (const f of rows) {
+      const other = f.a === user.id ? f.b : f.a;
+      const u = await db.byId(other);
+      if (!u) continue;
+      const c = card(u);
+      if (f.accepted) {
+        const s = seen.get(other);
+        c.online = !!s && Date.now() - s.t < ONLINE_MS;
+        c.battle = c.online && s.battle;
+        friends.push(c);
+      } else (f.by === user.id ? outgoing : incoming).push(c);
+    }
+    friends.sort((x, y) => (y.online - x.online) || String(x.name).localeCompare(String(y.name)));
+    const inv = fresh(invites.get(user.id) || []);
+    invites.set(user.id, inv);
+    const invCards = [];
+    for (const i of inv) { const u = await db.byId(i.from); if (u) invCards.push(card(u)); }
+    const ans = answers.get(user.id) || [];
+    answers.delete(user.id);
+    const ansCards = [];
+    for (const a of ans) { const u = await db.byId(a.to); if (u) ansCards.push({ ...card(u), accept: a.accept }); }
+    return { friends, incoming, outgoing, invites: invCards, answers: ansCards };
+  }
+  async function friendRow(user, id) {
+    const [a, b] = pair(user.id, Number(id));
+    return (await db.friendsOf(user.id)).find((f) => f.a === a && f.b === b) || null;
+  }
+
   const routes = {
+    'GET /api/friends': async ({ user, query }) => {
+      seen.set(user.id, { t: Date.now(), battle: query.get('s') === 'battle' });
+      return friendState(user);
+    },
+    'POST /api/friends/add': async ({ user, body }) => {
+      const t = await findTag(body.tag || '');
+      if (!t) throw new HttpError(404, 'Игрока с таким тегом нет. Проверь тег');
+      if (t.id === user.id) throw new HttpError(400, 'Это твой собственный тег 🙂');
+      const f = await friendRow(user, t.id);
+      const [a, b] = pair(user.id, t.id);
+      if (f?.accepted) throw new HttpError(409, `${t.name} уже у тебя в друзьях`);
+      if (f && f.by !== user.id) { await db.setFriend(a, b, f.by, true); return { ...(await friendState(user)), msg: `Теперь вы с ${t.name} друзья!` }; }
+      if (f) throw new HttpError(409, 'Заявка уже отправлена, ждём ответа');
+      if ((await db.friendsOf(user.id)).length >= MAX_FRIENDS) throw new HttpError(400, `Больше ${MAX_FRIENDS} друзей нельзя`);
+      await db.setFriend(a, b, user.id, false);
+      return { ...(await friendState(user)), msg: `Заявка отправлена игроку ${t.name}` };
+    },
+    'POST /api/friends/answer': async ({ user, body }) => {
+      const f = await friendRow(user, body.id);
+      if (!f || f.accepted || f.by === user.id) throw new HttpError(404, 'Заявки уже нет');
+      if (body.accept) await db.setFriend(f.a, f.b, f.by, true); else await db.dropFriend(f.a, f.b);
+      return friendState(user);
+    },
+    'POST /api/friends/remove': async ({ user, body }) => {
+      const f = await friendRow(user, body.id);
+      if (f) await db.dropFriend(f.a, f.b);
+      return friendState(user);
+    },
+    'POST /api/invite': async ({ user, body }) => {
+      const f = await friendRow(user, body.id);
+      if (!f?.accepted) throw new HttpError(403, 'Звать в бой можно только друзей');
+      const to = Number(body.id);
+      const list = fresh(invites.get(to) || []).filter((i) => i.from !== user.id);
+      list.push({ from: user.id, t: Date.now() });
+      invites.set(to, list);
+      return { ok: true };
+    },
+    'POST /api/invite/answer': async ({ user, body }) => {
+      const from = Number(body.from);
+      invites.set(user.id, fresh(invites.get(user.id) || []).filter((i) => i.from !== from));
+      const list = (answers.get(from) || []).filter((a) => Date.now() - a.t < INVITE_MS);
+      list.push({ to: user.id, accept: !!body.accept, t: Date.now() });
+      answers.set(from, list);
+      return { ok: true };
+    },
+
     'GET /api/config': async () => ({ googleClientId: GOOGLE_CLIENT_ID || null, durable: db.kind === 'postgres', mail: mailOn }),
 
     // Друзья ID, шаг 1: есть ли аккаунт с этой почтой и как в него входить
@@ -398,7 +500,8 @@ export async function createAccounts() {
     },
   };
   const needUser = new Set(['GET /api/me', 'POST /api/progress', 'GET /api/players', 'POST /api/role', 'POST /api/player',
-    'GET /api/requests', 'POST /api/requests/answer']);
+    'GET /api/requests', 'POST /api/requests/answer', 'GET /api/friends', 'POST /api/friends/add', 'POST /api/friends/answer',
+    'POST /api/friends/remove', 'POST /api/invite', 'POST /api/invite/answer']);
 
   // роль по токену — для значка над бойцом в онлайн-бою
   handle.roleForToken = async (t) => { const id = readToken(t); return id != null ? roleOf(await db.byId(id)) : null; };

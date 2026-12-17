@@ -39,7 +39,7 @@ export function paintAvatar(el, avatar, name) {
   el.classList.toggle('emo', a.icon !== 'letter');
   el.textContent = a.icon === 'letter' ? (String(name || 'И')[0] || 'И').toUpperCase() : AVATAR_ICONS[a.icon];
 }
-const avatarHtml = (avatar, name, cls = '') => {
+export const avatarHtml = (avatar, name, cls = '') => {
   const d = document.createElement('span'); d.className = 'avatar ' + cls; paintAvatar(d, avatar, name); return d.outerHTML;
 };
 

@@ -15,6 +15,7 @@ import { setupSettings, onSettings } from './settings.js';
 import { setupMenu } from './menu.js';
 import { setupAccount, account, authToken } from './account.js';
 import { setupProfile, badgeHtml } from './profile.js';
+import { setupFriends } from './friends.js';
 
 const $ = (id) => document.getElementById(id);
 let chosen = DEFAULT_FIGHTER;
@@ -952,6 +953,8 @@ const menu = setupMenu([
 $('setGameBtn').onclick = () => settingsUi.open({ canRename: false });
 const profileUi = setupProfile({ lobby, profile });
 if (!OFFLINE_ONLY) setupAccount({ changed: () => { lobby.refresh(); profileUi.refresh(); } });
+// друзья: приглашение принято — оба идут в «Схватку онлайн»
+if (!OFFLINE_ONLY) setupFriends({ onPlay: () => { if (start.done) return; profile.mode = 'online'; lobby.refresh(); $('playBig').click(); } });
 let curQuality = null;
 onSettings((s) => {
   sfx.setVolume(s.sound ? s.volume / 100 : 0);
