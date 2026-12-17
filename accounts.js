@@ -64,7 +64,10 @@ function fileStore(file) {
 
 async function pgStore(url) {
   const { default: pg } = await import('pg');
-  const local = /localhost|127\.0\.0\.1/.test(url);
+  // внутренний адрес Render (хост без точки, например dpg-xxx-a) и localhost — без SSL
+  let host = '';
+  try { host = new URL(url).hostname; } catch {}
+  const local = /^(localhost|127\.0\.0\.1)$/.test(host) || (!!host && !host.includes('.'));
   const pool = new pg.Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: false }, max: 4 });
   const row = (r) => r && { id: r.id, email: r.email, pass: r.pass, googleId: r.google_id, name: r.name, progress: r.progress || {}, created: +r.created,
     role: r.role || null, avatar: r.avatar || '', pin: !!r.pin, tag: r.tag || null };
