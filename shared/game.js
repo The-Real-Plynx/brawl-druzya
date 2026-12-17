@@ -16,6 +16,7 @@ export function createGame() {
   const projectiles = [];
   const lobs = []; // навесные удары в полёте
   let nextId = 1, time = 0, events = [];
+  const ally = (a, b) => a?.team != null && a.team === b?.team; // «Нокаут»: свои по команде не бьют друг друга
 
   // ---------- ящики и банки ----------
   const boxes = new Map(); // ключ клетки -> { i, j, ch, hp, max, respawnT }
@@ -165,7 +166,7 @@ export function createGame() {
     const ch = a.charge, dx = Math.sin(p.aim), dz = Math.cos(p.aim);
     let best = null, bp = Infinity;
     for (const t of players.values()) {
-      if (!t.alive || !t.joined || t.id === p.id || !seesTarget(t, p.x, p.z)) continue;
+      if (!t.alive || !t.joined || t.id === p.id || ally(t, p) || !seesTarget(t, p.x, p.z)) continue;
       const rx = t.x - p.x, rz = t.z - p.z, along = rx * dx + rz * dz, perp = Math.abs(rx * dz - rz * dx);
       if (along <= 0 || along > a.range + 1.5) continue;
       if (perp <= (ch.aimWidth ?? 0.9) + FIGHTERS[t.fighter].radius && perp < bp) { bp = perp; best = t; }
@@ -218,7 +219,7 @@ export function createGame() {
   function coneEnemy(p, a) { // ближайший видимый враг перед бойцом (для «Добивки», если прицел ни на ком)
     let best = null, bd = a.range + 1;
     for (const t of players.values()) {
-      if (!t.alive || !t.joined || t.id === p.id || !seesTarget(t, p.x, p.z)) continue;
+      if (!t.alive || !t.joined || t.id === p.id || ally(t, p) || !seesTarget(t, p.x, p.z)) continue;
       const d = Math.hypot(t.x - p.x, t.z - p.z);
       let da = Math.atan2(t.x - p.x, t.z - p.z) - p.aim; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
       if (da < 0.9 && d < bd) { bd = d; best = t; }
@@ -229,7 +230,7 @@ export function createGame() {
   function chainHop(pr, hitT, dmg) {
     let next = null, bd = pr.chain.range;
     for (const t of players.values()) {
-      if (!t.alive || !t.joined || t.id === hitT.id || t.id === pr.owner || !seesTarget(t, hitT.x, hitT.z)) continue;
+      if (!t.alive || !t.joined || t.id === hitT.id || t.id === pr.owner || ally(t, players.get(pr.owner)) || !seesTarget(t, hitT.x, hitT.z)) continue;
       const d = Math.hypot(t.x - hitT.x, t.z - hitT.z);
       if (d < bd) { bd = d; next = t; }
     }
@@ -257,7 +258,7 @@ export function createGame() {
   function nearestEnemy(owner, x, z, maxD) {
     let best = null, bd = maxD;
     for (const t of players.values()) {
-      if (!t.alive || !t.joined || t.id === owner) continue;
+      if (!t.alive || !t.joined || t.id === owner || ally(t, players.get(owner))) continue;
       const d = Math.hypot(t.x - x, t.z - z);
       if (d < bd && seesTarget(t, x, z)) { bd = d; best = t; }
     }
@@ -301,7 +302,7 @@ export function createGame() {
       const ang = p.aim, cone = ((g.coneDeg ?? 40) * Math.PI) / 180;
       let target = null, best = Infinity;
       for (const t of players.values()) {
-        if (!t.alive || !t.joined || t.id === p.id) continue;
+        if (!t.alive || !t.joined || t.id === p.id || ally(t, p)) continue;
         const d = Math.hypot(t.x - p.x, t.z - p.z);
         if (d > g.seek || !seesTarget(t, p.x, p.z)) continue;
         let da = Math.atan2(t.x - p.x, t.z - p.z) - ang; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
@@ -352,7 +353,7 @@ export function createGame() {
     const g = lb.g, owner = players.get(lb.owner);
     events.push({ e: 'land', id: lb.id, x: +lb.x.toFixed(2), z: +lb.z.toFixed(2), re: g.edge });
     for (const t of players.values()) {
-      if (!t.alive || t.id === lb.owner) continue;
+      if (!t.alive || t.id === lb.owner || ally(t, owner)) continue;
       const d = Math.hypot(t.x - lb.x, t.z - lb.z), r = FIGHTERS[t.fighter].radius;
       if (d > g.edge + r) continue;
       const center = d <= g.center + r * 0.5, dmg = Math.round(Math.min(lb.cap ?? Infinity, (center ? g.damageCenter : g.damage) * (lb.mul ?? 1) + (lb.bonus || 0)));
@@ -492,7 +493,7 @@ export function createGame() {
           dead = true; events.push({ e: 'ph', id: pr.id, x: pr.x, z: pr.z, w: 1 }); break;
         }
         for (const t of players.values()) {
-          if (!t.alive || t.id === pr.owner || t.id === pr.skip) continue; // skip — тот, от кого отскочил «Цепной кулак»
+          if (!t.alive || t.id === pr.owner || t.id === pr.skip || ally(t, players.get(pr.owner))) continue; // skip — тот, от кого отскочил «Цепной кулак»
           const r = FIGHTERS[t.fighter].radius + pr.r;
           if ((t.x - pr.x) ** 2 + (t.z - pr.z) ** 2 < r * r) {
             dead = true;
@@ -523,7 +524,7 @@ export function createGame() {
         al: p.alive, b: p.alive && isBush(p.x, p.z), am: +(p.ammo + p.reloadT / FIGHTERS[p.fighter].attack.reload).toFixed(2),
         k: p.kills, d: p.deaths, l: p.life, rt: p.alive ? 0 : +p.respawnT.toFixed(1),
         ...(p.gadget != null ? { g: p.gcd[p.gadget] && +p.gcd[p.gadget].toFixed(1), gi: p.gadget } : {}),
-        ...((p.charged || p.carryLvl != null) && p.alive ? { ch: p.charged?.kind === 'lob' ? 2 : p.carryLvl != null ? 3 : 1 } : {}), ...(p.maxHp || p.cubes || (p.hpX ?? 1) !== 1 ? { mh: maxHpOf(p) } : {}), ...(p.cubes ? { cb: p.cubes } : {}), ...(p.god ? { gd: 1 } : {}), ...(p.role ? { rl: p.role } : {}),
+        ...((p.charged || p.carryLvl != null) && p.alive ? { ch: p.charged?.kind === 'lob' ? 2 : p.carryLvl != null ? 3 : 1 } : {}), ...(p.maxHp || p.cubes || (p.hpX ?? 1) !== 1 ? { mh: maxHpOf(p) } : {}), ...(p.cubes ? { cb: p.cubes } : {}), ...(p.god ? { gd: 1 } : {}), ...(p.role ? { rl: p.role } : {}), ...(p.team != null ? { tm: p.team } : {}),
         ...(p.holdT > 0 && p.alive ? { hd: Math.round(holdBonus(FIGHTERS[p.fighter].attack, p.holdT, p)), hp1: holdPower(FIGHTERS[p.fighter].attack, holdBonus(FIGHTERS[p.fighter].attack, p.holdT, p) || 0) } : {}),
         ...(p.cg?.size ? { cg: [...p.cg].map(([id, v]) => [id, +v.toFixed(2)]) } : {}) }); // круги заряда Доминика
     }
@@ -579,5 +580,12 @@ export function createGame() {
     events.push({ e: 'left', id });
   }
 
-  return { connect, tick, players, remove };
+  // новый раунд («Нокаут»): снаряды исчезают, все снова на своих местах
+  function newRound() {
+    for (const pr of projectiles) events.push({ e: 'ph', id: pr.id, x: pr.x, z: pr.z, w: 0 });
+    projectiles.length = 0; lobs.length = 0;
+    for (const p of players.values()) if (p.joined) { p.cubes = 0; p.carryLvl = null; p.cg?.clear?.(); spawn(p); }
+  }
+
+  return { connect, tick, players, remove, newRound };
 }

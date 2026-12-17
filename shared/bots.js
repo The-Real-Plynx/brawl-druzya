@@ -44,7 +44,7 @@ export function runBots(players, dt) {
       ai.think = 0.3;
       let best = null, bd = Infinity;
       for (const o of players.values()) {
-        if (o === p || !o.alive || !o.joined) continue;
+        if (o === p || !o.alive || !o.joined || (p.team != null && o.team === p.team)) continue; // своих по команде не трогаем
         const d = Math.hypot(o.x - p.x, o.z - p.z);
         if (isBush(o.x, o.z) && d > 2.6) continue; // не видит в кустах
         if (d < bd) { bd = d; best = o; }

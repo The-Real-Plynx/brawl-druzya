@@ -763,3 +763,26 @@ body.dev-tablet .invite .plus { width: 96px; height: 96px; font-size: 56px; }
   body.dev-tablet .inv-l { left: 30%; top: 40%; } body.dev-tablet .inv-r { top: 42%; }
 }
 body.dev-tablet .sheetbox { zoom: 1.15; }
+
+/* «Нокаут»: счёт раундов, свои и чужие */
+#koScore { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 12px; padding: 6px 14px; border-radius: 14px; background: rgba(20, 16, 40, .78); font: 900 18px/1 'Rubik', sans-serif; color: #fff; pointer-events: none; }
+#koScore[hidden] { display: none; }
+#koScore span { display: flex; gap: 5px; }
+#koScore i { width: 16px; height: 16px; border-radius: 50%; border: 3px solid currentColor; opacity: .55; }
+#koScore i.on { background: currentColor; opacity: 1; }
+#koScore .ko-us { color: #3fa9f5; }
+#koScore .ko-them { color: #ff4d5e; }
+#koScore .ko-r { letter-spacing: 1px; }
+.tag.ally .bar i { background: #3fa9f5; }
+.tag.ally .nm { color: #9fd6ff; }
+.tag.foe .nm { color: #ff9a9a; }
+.res-list .ally span:first-child { color: #9fd6ff; }
+.res-list .foe span:first-child { color: #ff9a9a; }
+.pm-card.ally { box-shadow: 0 0 0 4px #3fa9f5, 0 8px 20px rgba(0,0,0,.4); }
+.pm-card.foe { box-shadow: 0 0 0 4px #ff4d5e, 0 8px 20px rgba(0,0,0,.4); }
+#prematch.pm-round { display: grid; place-items: center; align-content: center; gap: 10px; background: rgba(10, 8, 25, .45); pointer-events: none; }
+#prematch.pm-round .pm-rt { font: 900 clamp(34px, 7vw, 72px)/1 'Rubik', sans-serif; color: #fff; -webkit-text-stroke: 6px #1b1530; paint-order: stroke fill; animation: fs-pop .35s ease-out; }
+#prematch.pm-round.win .pm-rt { color: #ffd84d; }
+#prematch.pm-round.lose .pm-rt { color: #ff6b78; }
+#prematch.pm-round .pm-rs { font: 900 40px/1 'Rubik', sans-serif; color: #fff; -webkit-text-stroke: 5px #1b1530; paint-order: stroke fill; }
+#prematch .pm-num.pm-long { font-size: clamp(40px, 9vw, 90px); }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FIGHTERS, DEFAULT_FIGHTER } from '@shared/fighters.js';
-import { MAP_W, MAP_H, MAP_THEME, tileAt, moveCircle, isBush, setMap, registerMap, markers, boxKey, setBoxBroken } from '@shared/map.js';
+import { MAP_W, MAP_H, MAP_THEME, tileAt, moveCircle, isBush, setMap, registerMap, markers, boxKey, setBoxBroken, spawnPoints, MAPS } from '@shared/map.js';
 import { addDummies, runDummies, addRobots } from '@shared/training.js';
 import { PLAYABLE } from '@shared/fighters.js';
 import { createGame, TICK, BREAKABLE } from '@shared/game.js';
@@ -671,10 +671,14 @@ function localSocket(onmsg, mode) {
     return { readyState: 1, send: (s) => me.message(JSON.parse(s)) };
   }
   const ids = PLAYABLE.filter((id) => !FIGHTERS[id].placeholder); // боты только из настоящих бойцов
+  const sp = ko ? teamSpawns() : null, seat = [0, 0]; // «Нокаут»: у каждой команды свои места появления
+  const sit = (p, team) => { p.team = team; p.fixed = sp[team][seat[team]++] || null; };
+  if (ko) sit(me.player, 0);
   for (let i = 0; i < (R ? R.bots : 4); i++) {
     const f = ids[i % ids.length], n = R && !R.gadgets ? 0 : (FIGHTERS[f].gadgets || []).filter((g) => !g.locked).length; // закрытые гаджеты (в конце списка) боты не берут
-    game.connect(null, { bot: true, extra: R ? { ...common, hpX: R.botHp, dmgX: R.botDamage } : {} })
-      .message({ t: 'join', name: botName(i), fighter: f, gadget: n ? Math.floor(Math.random() * n) : undefined });
+    const b = game.connect(null, { bot: true, extra: R ? { ...common, hpX: R.botHp, dmgX: R.botDamage } : {} });
+    if (ko) sit(b.player, i < KNOCKOUT.team - 1 ? 0 : 1); // первые двое — твои союзники
+    b.message({ t: 'join', name: botName(i), fighter: f, gadget: n ? Math.floor(Math.random() * n) : undefined });
   }
   addRobots(game); // роботы, если они нарисованы на карте
   localTimer = setInterval(() => { if (frozen && latest) return; game.tick((ps, dt) => { runBots(ps, dt); runDummies(ps, dt); }); }, TICK * 1000);
@@ -683,12 +687,29 @@ function localSocket(onmsg, mode) {
 
 let myGadget = null; // индекс взятого в бой гаджета или null
 const SHOWDOWN = { bots: 9, respawn: false }; // правила «Столкновения»
+// «Нокаут»: 3 на 3, выбитый ждёт следующего раунда, до двух побед в раундах
+const KNOCKOUT = { bots: 5, respawn: false, team: 3, wins: 2 };
+let ko = null; // { score: [наши, их], round, busy } пока идёт «Нокаут»
+// места появления делим на две стороны карты (по той оси, где стороны дальше друг от друга)
+function teamSpawns() {
+  const pts = spawnPoints(), half = Math.ceil(pts.length / 2);
+  let best = null;
+  for (const ax of ['z', 'x']) {
+    const s = [...pts].sort((a, b) => b[ax] - a[ax]); // наша сторона — ближе к камере (снизу) или справа
+    const m = (arr) => arr.reduce((t, p) => t + p[ax], 0) / (arr.length || 1);
+    const gap = m(s.slice(0, half)) - m(s.slice(half));
+    if (!best || gap > best.gap + 0.5) best = { gap, t: [s.slice(0, half), s.slice(half)] };
+  }
+  return best.t;
+}
 function start({ name, fighter, mode, gadget }) {
   if (start.done) return; start.done = true;
   chosen = fighter;
   const own = findDevMode(mode); // свой режим из режима разраба
   const showdown = mode === 'showdown'; // «Столкновение»: выбывание на Карте Ивана
-  rules = own ? normalizeRules(own.rules) : showdown ? normalizeRules(SHOWDOWN) : null;
+  const knockout = mode === 'knockout';
+  ko = knockout ? { score: [0, 0], round: 1, busy: false } : null;
+  rules = own ? normalizeRules(own.rules) : showdown ? normalizeRules(SHOWDOWN) : knockout ? normalizeRules(KNOCKOUT) : null;
   myGadget = FIGHTERS[fighter].gadgets?.[gadget] && rules?.gadgets !== false ? gadget : null;
   sfx.unlock();
   $('lobby').hidden = true;
@@ -698,10 +719,12 @@ function start({ name, fighter, mode, gadget }) {
   gameMode = mode;
   // свой режим из режима разраба: бой с ботами на случайной карте режима
   const devMap = own ? pickDevMap(mode) : null;
-  if (own || showdown) { mode = 'bots'; gameMode = mode; matchStart = performance.now(); }
+  if (own || showdown || knockout) { mode = 'bots'; gameMode = mode; matchStart = performance.now(); }
   if (devMap) registerMap('dev', devMap.rows, devMap.theme);
-  mapTitle = mode === 'training' ? 'Тренировочная пещера' : devMap ? devMap.name : showdown ? 'Карта Ивана' : 'Арена';
-  setMap(mode === 'training' ? 'cave' : devMap ? 'dev' : showdown ? 'ivan60' : 'arena');
+  const koMap = knockout && MAPS.knockout ? 'knockout' : null; // карта Ивана для «Нокаута», пока её нет — Арена
+  mapTitle = mode === 'training' ? 'Тренировочная пещера' : devMap ? devMap.name : showdown ? 'Карта Ивана' : koMap ? MAPS.knockout.title || 'Карта Ивана' : 'Арена';
+  setMap(mode === 'training' ? 'cave' : devMap ? 'dev' : showdown ? 'ivan60' : koMap || 'arena');
+  if (knockout) koHud();
   arena = buildArena();
   arena.bushMat.transparent = true;
   buildBoxes();
@@ -803,7 +826,7 @@ function updateHud(m) {
   });
   gadgetReady = gs.map(() => !mine.g);
   $('dead').hidden = mine.al || !!outPlace || matchOver;
-  $('respawn').textContent = mine.al ? '' : `Возвращение через ${Math.ceil(mine.rt)}…`;
+  $('respawn').textContent = mine.al ? '' : ko ? 'Вернёшься в следующем раунде' : `Возвращение через ${Math.ceil(mine.rt)}…`;
 }
 
 // интерполяция чужих бойцов: показываем их чуть в прошлом (100 мс, в онлайне 150)
@@ -975,6 +998,7 @@ onSettings((s) => {
 // конец матча: останавливаем бой и показываем итоги
 // правила своего режима: лимит выбиваний, время, выбывание
 function checkRules(m) {
+  if (ko) return checkKnockout(m);
   const ps = m.p.filter((p) => !FIGHTERS[p.f]?.hidden), mine = ps.find((p) => p.id === myId);
   if (!mine) return;
   if (rules.killsToWin && ps.some((p) => p.k >= rules.killsToWin)) return endMatch();
@@ -992,6 +1016,57 @@ function checkRules(m) {
     if (outPlace && aliveN <= 1) return endMatch({ win: false, place: outPlace, aliveFirst: true });
     if (mine.al && aliveN === 1) return endMatch({ win: true, place: 1, aliveFirst: true });
   }
+}
+
+// ---------- «Нокаут»: раунды ----------
+let koEl = null;
+function koHud() {
+  koEl ||= Object.assign(document.createElement('div'), { id: 'koScore' });
+  document.body.append(koEl);
+  koEl.hidden = false;
+  koDraw();
+}
+function koDraw() {
+  if (!koEl || !ko) return;
+  const dots = (n) => [0, 1].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+  koEl.innerHTML = `<span class="ko-us">${dots(ko.score[0])}</span><span class="ko-r">РАУНД ${ko.round}</span><span class="ko-them">${dots(ko.score[1])}</span>`;
+}
+function checkKnockout(m) {
+  if (ko.busy || frozen) return;
+  const ps = m.p.filter((p) => p.tm != null);
+  const alive = [0, 1].map((t) => ps.filter((p) => p.tm === t && p.al).length);
+  if (alive[0] && alive[1]) return;
+  ko.busy = true;
+  const w = !alive[0] && !alive[1] ? -1 : alive[0] ? 0 : 1; // -1 — ничья, очко никому
+  if (w >= 0) ko.score[w]++;
+  koDraw();
+  pre.className = 'pm-round ' + (w === 0 ? 'win' : w === 1 ? 'lose' : 'draw');
+  pre.innerHTML = `<div class="pm-rt">${w === 0 ? 'РАУНД ВЫИГРАН!' : w === 1 ? 'РАУНД ПРОИГРАН' : 'НИЧЬЯ'}</div><div class="pm-rs">${ko.score[0]} : ${ko.score[1]}</div>`;
+  pre.hidden = false;
+  if (w === 0) sfx.kill?.();
+  setTimeout(async () => {
+    if (matchOver || !ko) { pre.hidden = true; return; }
+    if (ko.score[0] >= KNOCKOUT.wins || ko.score[1] >= KNOCKOUT.wins) { pre.hidden = true; return endMatch({ win: ko.score[0] >= KNOCKOUT.wins }); }
+    // следующий раунд: все возвращаются на свои места, отсчёт 3-2-1
+    ko.round++;
+    koDraw();
+    frozen = true;
+    localGame.newRound();
+    pre.className = 'pm-count3';
+    for (const t of ['РАУНД ' + ko.round, '3', '2', '1', 'БОЙ!']) {
+      pre.innerHTML = `<div class="pm-num${t.length > 4 ? ' pm-long' : ''}">${t}</div>`;
+      await preWait(t === 'БОЙ!' ? 600 : t.length > 4 ? 1100 : 750);
+      if (matchOver) break;
+    }
+    frozen = false;
+    pre.hidden = true;
+    ko.busy = false;
+  }, 2600);
+}
+// выбит в «Нокауте»: камера смотрит за живым союзником
+function koFocus() {
+  const list = [...ents.values()].filter((x) => x.st.al && !x.def.hidden && x.id !== myId);
+  return list.find((x) => x.st.tm === 0) || list[0] || null;
 }
 
 // ---------- выбывание: смотрим бой дальше ----------
@@ -1025,12 +1100,14 @@ function endMatch(opt = {}) {
   mouseDown = false; keys.clear(); touch.reset();
   aimPivot.visible = false;
   const list = (latest?.p || []).filter((p) => !FIGHTERS[p.f]?.hidden).sort((a, b) => (opt.aliveFirst ? b.al - a.al || (outAt.get(b.id) ?? 0) - (outAt.get(a.id) ?? 0) : 0) || b.k - a.k || a.d - b.d);
+  if (ko) list.sort((a, b) => (a.tm ?? 9) - (b.tm ?? 9) || b.k - a.k); // «Нокаут»: сначала твоя команда
   const place = opt.place || list.findIndex((p) => p.id === myId) + 1;
   // экран победы или поражения
   const win = opt.win ?? place === 1;
   $('results').classList.toggle('win', win);
   $('results').classList.toggle('lose', !win);
-  $('resultsTitle').textContent = place ? `МЕСТО: ${place}` : 'МАТЧ ОКОНЧЕН';
+  $('resultsTitle').textContent = ko ? `СЧЁТ: ${ko.score[0]} : ${ko.score[1]}` : place ? `МЕСТО: ${place}` : 'МАТЧ ОКОНЧЕН';
+  if (koEl) koEl.hidden = true;
   $('resultsPlace').textContent = win ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ';
   // что заработал за бой: +1 кубок и +10 монет за каждого выбитого (в пещере не считается)
   const myK = list.find((p) => p.id === myId)?.k || 0;
@@ -1039,7 +1116,7 @@ function endMatch(opt = {}) {
   if (win) sfx.kill?.();
   document.body.classList.add('is-out'); // кнопки боя больше не нужны
   $('timer').hidden = true;
-  $('resultsList').innerHTML = list.map((p, i) => `<div class="${p.id === myId ? 'me' : ''}"><span>${i + 1}. ${esc(p.n)}</span><span>${p.k} / ${p.d}</span></div>`).join('')
+  $('resultsList').innerHTML = list.map((p, i) => `<div class="${p.id === myId ? 'me' : ''}${ko ? (p.tm === 0 ? ' ally' : ' foe') : ''}"><span>${ko ? (p.tm === 0 ? '🔵 ' : '🔴 ') : i + 1 + '. '}${esc(p.n)}</span><span>${p.k} / ${p.d}</span></div>`).join('')
     + '<div class="rh"><span>игрок</span><span>выбил / выбит</span></div>';
   cancelPlace();
   $('results').hidden = false;
@@ -1090,7 +1167,7 @@ async function beginMatch(o) {
   if (o.mode === 'online') { start(o); return; } // онлайн: настоящее подключение, без заставок
   // 1. поиск игроков (с ботами — быстро «находим» их)
   const own = findDevMode(o.mode);
-  const total = o.mode === 'training' ? 1 : 1 + (own ? normalizeRules(own.rules).bots : o.mode === 'showdown' ? SHOWDOWN.bots : 4);
+  const total = o.mode === 'training' ? 1 : 1 + (own ? normalizeRules(own.rules).bots : o.mode === 'showdown' ? SHOWDOWN.bots : o.mode === 'knockout' ? KNOCKOUT.bots : 4);
   const modeName = $('modeName').textContent;
   pre.className = 'pm-search';
   pre.innerHTML = `<div class="pm-box"><div class="pm-mode"></div><div class="pm-title">ИЩЕМ ИГРОКОВ</div>
@@ -1110,15 +1187,15 @@ async function beginMatch(o) {
   frozen = true;
   start(o);
   for (let k = 0; k < 40 && !latest; k++) await preWait(50); // ждём первый снимок боя
-  const ps = (latest?.p || []).filter((p) => !FIGHTERS[p.f]?.hidden);
-  pre.className = 'pm-intro';
+  const ps = (latest?.p || []).filter((p) => !FIGHTERS[p.f]?.hidden).sort((a, b) => (a.tm ?? 0) - (b.tm ?? 0));
+  pre.className = 'pm-intro' + (ko ? ' pm-teams' : '');
   pre.innerHTML = `<div class="pm-head"><div class="pm-mode"></div><div class="pm-map"></div></div><div class="pm-cards"></div>`;
   pre.querySelector('.pm-mode').textContent = modeName;
   pre.querySelector('.pm-map').textContent = '🗺 ' + (mapTitle || 'Арена');
   const cards = pre.querySelector('.pm-cards');
   ps.forEach((p, i) => {
     const def = FIGHTERS[p.f], c = document.createElement('div');
-    c.className = 'pm-card' + (p.id === myId ? ' me' : '');
+    c.className = 'pm-card' + (p.id === myId ? ' me' : '') + (p.tm === 0 ? ' ally' : p.tm === 1 ? ' foe' : '');
     c.style.setProperty('--c', '#' + (def.colors?.body ?? 0x3fa9f5).toString(16).padStart(6, '0'));
     c.style.animationDelay = i * 0.12 + 's';
     c.innerHTML = '<div class="pm-av"></div><div class="pm-name"></div><div class="pm-f"></div>';
@@ -1217,6 +1294,8 @@ function frame(now) {
     e.tag.style.display = e.group.visible && front ? '' : 'none';
     e.tag.style.left = sx + 'px'; e.tag.style.top = sy + 'px';
     e.tag.querySelector('.nm').textContent = e.st.n;
+    e.tag.classList.toggle('ally', !!ko && e.st.tm === 0 && e.id !== myId); // «Нокаут»: свои синие, чужие красные
+    e.tag.classList.toggle('foe', !!ko && e.st.tm === 1);
     // заряд удержанием (Назар): над именем растёт урон удара, вокруг бойца — светящееся кольцо
     const pwEl = e.tag.querySelector('.pw'), hd = e.st.hd;
     pwEl.hidden = !hd;
@@ -1272,7 +1351,7 @@ function frame(now) {
     meRing.position.set(me.x, 0.02, me.z);
     if (arena) arena.bushMat.opacity = alive && isBush(me.x, me.z) ? 0.55 : 1;
     // камера
-    const sf = outPlace && !matchOver ? spectFocus() : null; // выбыл — камера следит за другим бойцом
+    const sf = matchOver ? null : outPlace ? spectFocus() : ko && !alive ? koFocus() : null; // выбыл — камера следит за другим бойцом
     const tx = THREE.MathUtils.clamp(sf ? sf.x : me.x, 4, MAP_W - 4), tz = THREE.MathUtils.clamp(sf ? sf.z : me.z, 3, MAP_H - 4);
     camera.position.lerp(v3.set(tx + CAM_OFF.x, CAM_OFF.y, tz + CAM_OFF.z), Math.min(1, dt * 6));
     camera.lookAt(camera.position.x, 0, camera.position.z - CAM_OFF.z);
